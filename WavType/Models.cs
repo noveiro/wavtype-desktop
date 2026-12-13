@@ -11,7 +11,7 @@ namespace WavType;
 public static class AppConstants
 {
     public const string AppName = "WavType";
-    public const string AppVersion = "1.1.6";
+    public const string AppVersion = "1.1.9";
     public const string DefaultHotkey = "CmdOrCtrl+Shift+V";
     public const string DefaultCancelHotkey = "CmdOrCtrl+Shift+X";
     public const string DefaultEditHotkey = "Shift";
@@ -88,7 +88,7 @@ public static class Failures
 {
     public static string GetLabel(FailureCode code) => code switch
     {
-        FailureCode.NoKey => "NO LICENSE KEY",
+        FailureCode.NoKey => "KEY REQUIRED",
         FailureCode.InvalidKey => "INVALID KEY",
         FailureCode.DeviceLimitExceeded => "DEVICE LIMIT",
         FailureCode.UsageLimit => "USAGE LIMIT",
@@ -104,10 +104,10 @@ public static class Failures
 
     public static string GetDefaultMessage(FailureCode code) => code switch
     {
-        FailureCode.NoKey => "No WavType license key is set. Open Settings > Account and enter your key, or add your own provider key.",
+        FailureCode.NoKey => "Open Account & providers to add your WavType key or choose a provider.",
         FailureCode.InvalidKey => "Your WavType license key was not recognized. Re-copy it from your account page and paste it in Settings > Account.",
         FailureCode.DeviceLimitExceeded => "WavType is already active on 3 devices. Remove a device on your account page, then try again.",
-        FailureCode.UsageLimit => "You have used all your transcription time for this 30-day period. Upgrade on your account page.",
+        FailureCode.UsageLimit => "Dictation limit reached. Check usage in your WavType account.",
         FailureCode.ProviderAuth => "Your transcription provider rejected the API key. Check it in Settings > Account.",
         FailureCode.RateLimit => "The transcription service is rate limiting requests. Wait a moment and retry.",
         FailureCode.Offline => "Could not reach the transcription service. Check your internet connection and retry.",
@@ -368,10 +368,11 @@ public sealed class AppSettings
     public Dictionary<string, JsonElement>? Extra { get; set; }
 
     [JsonIgnore]
-    public bool IsByok =>
-        !string.IsNullOrWhiteSpace(CustomApiKey) &&
-        !string.IsNullOrWhiteSpace(ApiProvider) &&
+    public bool UsesPersonalProvider => !string.IsNullOrWhiteSpace(ApiProvider) &&
         !string.Equals(ApiProvider.Trim(), "none", StringComparison.OrdinalIgnoreCase);
+
+    [JsonIgnore]
+    public bool IsByok => UsesPersonalProvider && !string.IsNullOrWhiteSpace(CustomApiKey);
 
     [JsonIgnore]
     public bool IsDefaultDevice =>

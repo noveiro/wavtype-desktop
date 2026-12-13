@@ -116,7 +116,7 @@ public sealed class CoreTests
     public void Failures_MatchElectronLabelsActionsAndDetailFormatting()
     {
         var noKey = Failures.FromCode(FailureCode.NoKey);
-        Assert.Equal("NO LICENSE KEY", noKey.Label);
+        Assert.Equal("KEY REQUIRED", noKey.Label);
         Assert.Equal(FailureActions.Settings, noKey.Action);
         Assert.True(noKey.IsActionable);
 
@@ -219,7 +219,7 @@ public sealed class CoreTests
 
         var failed = Program.ParsePillState("failed:no_key");
         Assert.Equal(PillMode.Failed, failed.Mode);
-        Assert.Equal("NO LICENSE KEY", failed.FailureLabel);
+        Assert.Equal("KEY REQUIRED", failed.FailureLabel);
         Assert.True(failed.Actionable);
     }
 }

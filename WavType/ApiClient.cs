@@ -156,7 +156,7 @@ public sealed class ApiClient : IDisposable
 
     /// <summary>
     /// Transcribes a 16 kHz mono 16-bit WAV buffer via the WavType proxy or direct BYOK provider.
-    /// Automatically falls back to direct BYOK if the proxy returns 5xx and a <c>CustomApiKey</c> is configured.
+    /// Only the selected provider may receive audio and credentials.
     /// Propagates <see cref="OperationCanceledException"/> when <paramref name="ct"/> is cancelled by the user.
     /// </summary>
     public async Task<string> TranscribeAsync(
@@ -164,24 +164,23 @@ public sealed class ApiClient : IDisposable
         AppSettings settings,
         Action<string>? onStatus = null,
         Action<FailureCode?>? onLicenseProblem = null,
-        Action? onFallbackProVerified = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(wavBytes);
         ArgumentNullException.ThrowIfNull(settings);
 
-        bool useDirectKey = settings.IsByok;
+        bool useDirectKey = settings.UsesPersonalProvider;
         string token = useDirectKey ? settings.CustomApiKey.Trim() : settings.ApiKey.Trim();
         string provider = useDirectKey ? settings.ApiProvider.Trim().ToLowerInvariant() : "xai";
 
-        if (!useDirectKey && token.Length == 0)
+        if (token.Length == 0)
         {
             throw new TranscriptionException(FailureCode.NoKey);
         }
 
         onStatus?.Invoke(useDirectKey
             ? $"Sending audio directly to {provider}..."
-            : "Sending audio via WavType Proxy...");
+            : "Transcribing…");
 
         int timeoutSeconds = settings.RequestTimeout > 0 ? settings.RequestTimeout : 15;
         string websiteUrl = GetWebsiteBaseUrl();
@@ -202,45 +201,10 @@ public sealed class ApiClient : IDisposable
                 throw new TranscriptionException(FailureCode.DeviceLimitExceeded);
             }
 
-            bool retriesViaDirect = !useDirectKey &&
-                                    (int)statusCode >= 500 &&
-                                    !string.IsNullOrWhiteSpace(settings.CustomApiKey);
-
-            if (!retriesViaDirect)
-            {
-                var classified = ClassifyHttpFailure(statusCode, body, useDirectKey, provider);
-                if (!useDirectKey && classified.Code == FailureCode.InvalidKey)
-                {
-                    onLicenseProblem?.Invoke(FailureCode.InvalidKey);
-                }
-                throw classified;
-            }
-
-            // Proxy returned 5xx and user also has a custom API key: retry directly.
-            string directProvider = string.IsNullOrWhiteSpace(settings.ApiProvider) ||
-                                    settings.ApiProvider.Equals("none", StringComparison.OrdinalIgnoreCase)
-                ? "xai"
-                : settings.ApiProvider.Trim().ToLowerInvariant();
-
-            LogService.Log($"Proxy failed ({(int)statusCode}), retrying directly to {directProvider}...");
-            onStatus?.Invoke($"Proxy unavailable, retrying directly via {directProvider}...");
-
-            using var retryReq = BuildProviderSttRequest(directProvider, settings.CustomApiKey.Trim(), settings, wavBytes);
-            var (retryStatus, retrySuccess, retryBody) = await SendWithTimeoutAsync(retryReq, timeoutSeconds, ct).ConfigureAwait(false);
-
-            if (retrySuccess)
-            {
-                onFallbackProVerified?.Invoke();
-                useDirectKey = true;
-                provider = directProvider;
-                body = retryBody;
-            }
-            else
-            {
-                throw new TranscriptionException(
-                    FailureCode.ServerError,
-                    $"WavType {(int)statusCode}, {directProvider} {(int)retryStatus}");
-            }
+            var classified = ClassifyHttpFailure(statusCode, body, useDirectKey, provider);
+            if (!useDirectKey && classified.Code == FailureCode.InvalidKey)
+                onLicenseProblem?.Invoke(FailureCode.InvalidKey);
+            throw classified;
         }
         else if (!useDirectKey)
         {
@@ -299,7 +263,7 @@ public sealed class ApiClient : IDisposable
         }
 
         onStatus?.Invoke(provider == "none"
-            ? "Refining transcript via WavType LLM Proxy..."
+            ? "Refining…"
             : $"Refining transcript directly via {provider}...");
 
         int timeoutSeconds = Math.Max(settings.RequestTimeout > 0 ? settings.RequestTimeout : 15, 30);
@@ -899,7 +863,8 @@ public sealed class ApiClient : IDisposable
 
         var apiKey = !string.IsNullOrWhiteSpace(settings.LlmApiKey)
             ? settings.LlmApiKey.Trim()
-            : settings.CustomApiKey?.Trim() ?? string.Empty;
+            : provider != "custom" && string.Equals(settings.ApiProvider, provider, StringComparison.OrdinalIgnoreCase)
+                ? settings.CustomApiKey?.Trim() ?? string.Empty : string.Empty;
 
         var userContent =
             $"Transcript to refine:\n\"\"\"\n{text}\n\"\"\"\n\nContext details:\n- Source application: {(string.IsNullOrWhiteSpace(startAppName) ? "unknown" : startAppName)}\n- Target/destination application: {(string.IsNullOrWhiteSpace(endAppName) ? "unknown" : endAppName)}";
@@ -959,7 +924,8 @@ public sealed class ApiClient : IDisposable
 
         var apiKey = !string.IsNullOrWhiteSpace(settings.LlmApiKey)
             ? settings.LlmApiKey.Trim()
-            : settings.CustomApiKey?.Trim() ?? string.Empty;
+            : provider != "custom" && string.Equals(settings.ApiProvider, provider, StringComparison.OrdinalIgnoreCase)
+                ? settings.CustomApiKey?.Trim() ?? string.Empty : string.Empty;
 
         var messages = new[]
         {
@@ -1051,11 +1017,11 @@ public sealed class ApiClient : IDisposable
 
     private async Task<string> TranscribeEditBufferAsync(byte[] wavBuffer, AppSettings settings, CancellationToken ct)
     {
-        bool useDirectKey = settings.IsByok;
+        bool useDirectKey = settings.UsesPersonalProvider;
         string token = useDirectKey ? settings.CustomApiKey.Trim() : settings.ApiKey.Trim();
         string provider = useDirectKey ? settings.ApiProvider.Trim().ToLowerInvariant() : "xai";
 
-        if (!useDirectKey && token.Length == 0)
+        if (token.Length == 0)
         {
             return string.Empty;
         }

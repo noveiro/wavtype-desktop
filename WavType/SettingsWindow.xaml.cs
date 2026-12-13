@@ -39,7 +39,7 @@ public partial class SettingsWindow : Window
         public override string ToString() => Device.Name;
     }
 
-    private sealed record PageMeta(string Id, string Title, string Description, WpfButton NavButton);
+    private sealed record PageMeta(string Id, string Title, WpfButton NavButton);
     private sealed record SearchablePanel(string PageId, Border Panel, string SearchText);
 
     private const int DWMWA_USE_IMMERSIVE_DARK_MODE_BEFORE_20H1 = 19;
@@ -62,7 +62,7 @@ public partial class SettingsWindow : Window
 
     private static readonly ProviderOption[] WritingProviders =
     {
-        new("none", "WavType"),
+        new("none", "WavType Pro"),
         new("openrouter", "OpenRouter"),
         new("openai", "OpenAI"),
         new("xai", "xAI (Grok)"),
@@ -107,8 +107,7 @@ public partial class SettingsWindow : Window
 
         Title = IpcBridge.SettingsWindowTitle;
         SidebarVersionText.Text = $"v{AppConstants.AppVersion}";
-        AboutVersionText.Text = $"Version {AppConstants.AppVersion} · Native Windows";
-        AboutRuntimeInfoText.Text = $"{AppConstants.AppName} {AppConstants.AppVersion} — Native Windows Desktop";
+        AboutVersionText.Text = $"Version {AppConstants.AppVersion}";
 
         _saveDebounceTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) };
         _saveDebounceTimer.Tick += (_, _) => FlushSave();
@@ -180,13 +179,13 @@ public partial class SettingsWindow : Window
 
     private void InitializePages()
     {
-        _pages["general"] = new PageMeta("general", "General", "Make WavType feel at home in your workflow.", NavGeneral);
-        _pages["audio"] = new PageMeta("audio", "Microphone & audio", "Choose what WavType hears, and how it sounds.", NavAudio);
-        _pages["shortcuts"] = new PageMeta("shortcuts", "Keyboard shortcuts", "A few keys to keep your hands in the flow.", NavShortcuts);
-        _pages["writing"] = new PageMeta("writing", "Writing", "Fine-tune your words without changing your voice.", NavWriting);
-        _pages["storage"] = new PageMeta("storage", "Local storage", "Choose whether to keep a copy of your dictations.", NavStorage);
-        _pages["account"] = new PageMeta("account", "Account & providers", "Connect your WavType license or use your own provider.", NavAccount);
-        _pages["about"] = new PageMeta("about", "About WavType", "A quieter way to get your thoughts down.", NavAbout);
+        _pages["general"] = new PageMeta("general", "General", NavGeneral);
+        _pages["audio"] = new PageMeta("audio", "Microphone & audio", NavAudio);
+        _pages["shortcuts"] = new PageMeta("shortcuts", "Keyboard shortcuts", NavShortcuts);
+        _pages["writing"] = new PageMeta("writing", "Writing", NavWriting);
+        _pages["storage"] = new PageMeta("storage", "Local storage", NavStorage);
+        _pages["account"] = new PageMeta("account", "Account & providers", NavAccount);
+        _pages["about"] = new PageMeta("about", "About WavType", NavAbout);
 
         NavGeneral.CommandParameter = "general";
         NavAudio.CommandParameter = "audio";
@@ -227,7 +226,7 @@ public partial class SettingsWindow : Window
         _searchablePanels.Add(new SearchablePanel(
             "about",
             PanelAbout,
-            "about wavtype application version native windows reset all settings defaults restore"));
+            "about wavtype open source github license mit application version native windows reset all settings defaults restore"));
     }
 
     private void InitializeStaticDropdowns()
@@ -329,16 +328,14 @@ public partial class SettingsWindow : Window
             SetBrush("SidebarBgBrush", "#FF191A1D");
             SetBrush("MainBgBrush", "#FF1D1E21");
             SetBrush("PanelBgBrush", "#FF25262A");
-            SetBrush("PanelBorderBrush", "#18FFFFFF");
             SetBrush("TextPrimaryBrush", "#FFECECEF");
             SetBrush("TextSecondaryBrush", "#FFA1A2AB");
-            SetBrush("InputBgBrush", "#FF2A2B30");
-            SetBrush("InputBorderBrush", "#24FFFFFF");
+            SetBrush("SidebarIconFill", "#1FA1A2AB");
+            SetBrush("InputBgBrush", "#FF303136");
             SetBrush("AccentBrush", "#FFE3E4E8");
             SetBrush("AccentHoverBrush", "#FFFFFFFF");
             SetBrush("AccentLightBrush", "#12FFFFFF");
             SetBrush("SelectionBrush", "#18FFFFFF");
-            SetBrush("SelectionBorderBrush", "#16FFFFFF");
             SetBrush("DangerBrush", "#FFFF858C");
             SetBrush("DangerBgBrush", "#1CFF5560");
             SetBrush("FocusBrush", "#FF89BFFF");
@@ -354,19 +351,17 @@ public partial class SettingsWindow : Window
         else
         {
             SetBrush("BgBrush", "#FFF7F7F8");
-            SetBrush("SidebarBgBrush", "#FFEFEFF2");
-            SetBrush("MainBgBrush", "#FFFAFAFB");
+            SetBrush("SidebarBgBrush", "#FFE7E8EC");
+            SetBrush("MainBgBrush", "#FFF5F5F7");
             SetBrush("PanelBgBrush", "#FFFFFFFF");
-            SetBrush("PanelBorderBrush", "#18171A1F");
             SetBrush("TextPrimaryBrush", "#FF242529");
             SetBrush("TextSecondaryBrush", "#FF6C6E76");
-            SetBrush("InputBgBrush", "#FFFFFFFF");
-            SetBrush("InputBorderBrush", "#26171A1F");
+            SetBrush("SidebarIconFill", "#1F6C6E76");
+            SetBrush("InputBgBrush", "#FFEEEFF3");
             SetBrush("AccentBrush", "#FF323438");
             SetBrush("AccentHoverBrush", "#FF121316");
             SetBrush("AccentLightBrush", "#0F202328");
             SetBrush("SelectionBrush", "#FFFFFFFF");
-            SetBrush("SelectionBorderBrush", "#18171A1F");
             SetBrush("DangerBrush", "#FFBF343E");
             SetBrush("DangerBgBrush", "#14BF343E");
             SetBrush("FocusBrush", "#FF0078D4");
@@ -442,11 +437,11 @@ public partial class SettingsWindow : Window
 
             // Shortcuts
             HotkeyTextBox.Text = FormatHotkeyForDisplay(_settings.Hotkey);
+            HotkeyTipText.Visibility = Visibility.Collapsed;
             CancelHotkeyTextBox.Text = FormatHotkeyForDisplay(_settings.CancelHotkey);
+            CancelHotkeyTipText.Visibility = Visibility.Collapsed;
             EditHotkeyTextBox.Text = FormatHotkeyForDisplay(_settings.EditHotkey);
-            HotkeyTipText.Text = $"Click and press keys. Default: {FormatHotkeyForDisplay(AppConstants.DefaultHotkey)}.";
-            CancelHotkeyTipText.Text = $"Click and press keys. Default: {FormatHotkeyForDisplay(AppConstants.DefaultCancelHotkey)}.";
-            EditHotkeyTipText.Text = $"Hold this key during recording to speak editing commands. Default: {AppConstants.DefaultEditHotkey}.";
+            EditHotkeyTipText.Visibility = Visibility.Collapsed;
             UpdateOverviewShortcut();
 
             // Writing (AI refinement + personal dictionary)
@@ -540,48 +535,42 @@ public partial class SettingsWindow : Window
 
     private void UpdateOverviewShortcut()
     {
-        OverviewShortcutText.Text = FormatHotkeyForDisplay(_settings.Hotkey);
+        OverviewShortcutText.Text = "Start / stop  ·  " + FormatHotkeyForDisplay(_settings.Hotkey);
     }
 
     private void UpdateProviderFields()
     {
         var provider = (ApiProviderCombo.SelectedItem as ProviderOption)?.Value ?? "none";
 
-        ProviderByokTipText.Visibility = provider == "none" ? Visibility.Visible : Visibility.Collapsed;
         CustomKeyGroup.Visibility = provider == "none" ? Visibility.Collapsed : Visibility.Visible;
         CustomEndpointGroup.Visibility = Visibility.Collapsed;
         CustomModelGroup.Visibility = Visibility.Collapsed;
-
-        // Always keep the clear BYOK-is-free message visible.
-        CustomKeyTipText.Text = "Free to use with your own API key — bypasses the WavType proxy.";
 
         switch (provider)
         {
             case "none":
                 break;
             case "xai":
-                CustomKeyLabel.Text = "Direct xAI API Key";
+                CustomKeyLabel.Text = "xAI API key";
                 CustomApiKeyPlaceholder.Text = "Enter xai-... key";
                 break;
             case "openai":
-                CustomKeyLabel.Text = "OpenAI API Key";
+                CustomKeyLabel.Text = "OpenAI API key";
                 CustomApiKeyPlaceholder.Text = "Enter sk-... key";
                 CustomModelGroup.Visibility = Visibility.Visible;
-                CustomModelLabel.Text = "Model Name";
+                CustomModelLabel.Text = "Model";
                 CustomModelBox.Tag = "whisper-1";
-                CustomModelTipText.Text = "Target transcription model (defaults to whisper-1).";
                 break;
             case "gemini":
-                CustomKeyLabel.Text = "Gemini API Key";
+                CustomKeyLabel.Text = "Gemini API key";
                 CustomApiKeyPlaceholder.Text = "Enter AIzaSy... key";
                 break;
             case "openrouter":
-                CustomKeyLabel.Text = "OpenRouter API Key";
+                CustomKeyLabel.Text = "OpenRouter API key";
                 CustomApiKeyPlaceholder.Text = "Enter sk-or-... key";
                 CustomModelGroup.Visibility = Visibility.Visible;
-                CustomModelLabel.Text = "Model Identifier";
+                CustomModelLabel.Text = "Model";
                 CustomModelBox.Tag = "openai/whisper-large-v3";
-                CustomModelTipText.Text = "Model routing path (defaults to openai/whisper-large-v3).";
                 break;
             case "azure":
                 CustomKeyLabel.Text = "Azure Subscription Key";
@@ -589,27 +578,25 @@ public partial class SettingsWindow : Window
                 CustomEndpointGroup.Visibility = Visibility.Visible;
                 CustomEndpointLabel.Text = "Azure Region / Endpoint URL";
                 CustomEndpointBox.Tag = "e.g. eastus";
-                CustomEndpointTipText.Text = "Your Azure Speech resource region or full custom URL.";
+                CustomEndpointTipText.Text = "Enter a region or a full URL.";
                 CustomModelGroup.Visibility = Visibility.Visible;
-                CustomModelLabel.Text = "Model Name";
+                CustomModelLabel.Text = "Model";
                 CustomModelBox.Tag = "mai-transcribe-1.5";
-                CustomModelTipText.Text = "Target transcription model (defaults to mai-transcribe-1.5).";
                 break;
             case "elevenlabs":
-                CustomKeyLabel.Text = "ElevenLabs API Key";
+                CustomKeyLabel.Text = "ElevenLabs API key";
                 CustomApiKeyPlaceholder.Text = "Enter ElevenLabs API key";
                 break;
             case "custom":
-                CustomKeyLabel.Text = "Custom API Key";
+                CustomKeyLabel.Text = "Custom API key";
                 CustomApiKeyPlaceholder.Text = "Enter custom API key";
                 CustomEndpointGroup.Visibility = Visibility.Visible;
                 CustomEndpointLabel.Text = "Endpoint Base URL";
                 CustomEndpointBox.Tag = "https://api.yourprovider.com/v1";
-                CustomEndpointTipText.Text = "Base URL of your custom STT endpoint (usually ending in /v1).";
+                CustomEndpointTipText.Text = "Usually ends in /v1.";
                 CustomModelGroup.Visibility = Visibility.Visible;
-                CustomModelLabel.Text = "Model Name";
+                CustomModelLabel.Text = "Model";
                 CustomModelBox.Tag = "whisper-1";
-                CustomModelTipText.Text = "Model target name for the custom endpoint.";
                 break;
         }
     }
@@ -630,68 +617,47 @@ public partial class SettingsWindow : Window
                 LlmKeyGroup.Visibility = Visibility.Visible;
                 LlmModelGroup.Visibility = Visibility.Visible;
                 LlmModelBox.Tag = "google/gemini-2.5-flash";
-                LlmModelTipText.Text = "Model identifier (defaults to google/gemini-2.5-flash).";
                 break;
             case "openai":
                 LlmKeyGroup.Visibility = Visibility.Visible;
                 LlmModelGroup.Visibility = Visibility.Visible;
                 LlmModelBox.Tag = "gpt-4o-mini";
-                LlmModelTipText.Text = "Model identifier (defaults to gpt-4o-mini).";
                 break;
             case "xai":
                 LlmKeyGroup.Visibility = Visibility.Visible;
                 LlmModelGroup.Visibility = Visibility.Visible;
                 LlmModelBox.Tag = "grok-build-0.1";
-                LlmModelTipText.Text = "Model identifier (defaults to grok-build-0.1).";
                 break;
             case "cerebras":
                 LlmKeyGroup.Visibility = Visibility.Visible;
                 LlmModelGroup.Visibility = Visibility.Visible;
                 LlmModelBox.Tag = "gpt-oss-120b";
-                LlmModelTipText.Text = "Model identifier (e.g. gpt-oss-120b).";
                 break;
             case "custom":
                 LlmKeyGroup.Visibility = Visibility.Visible;
                 LlmEndpointGroup.Visibility = Visibility.Visible;
                 LlmModelGroup.Visibility = Visibility.Visible;
                 LlmModelBox.Tag = "e.g. llama-3";
-                LlmModelTipText.Text = "Model identifier for the custom endpoint.";
                 break;
         }
     }
 
     private void UpdateAccountStatusBadge()
     {
-        var isPro = _daemonIsPro || _settings.IsPro;
-        var isByok = _settings.IsByok;
-
-        ProActiveBadge.Visibility = isPro ? Visibility.Visible : Visibility.Collapsed;
-
-        string label;
-        string colorHex;
-        if (isPro && isByok)
-        {
-            label = "PRO + BYOK";
-            colorHex = "#FF10B981";
-        }
-        else if (isPro)
-        {
-            label = "PRO";
-            colorHex = "#FFF59E0B";
-        }
-        else if (isByok)
-        {
-            label = "BYOK";
-            colorHex = "#FF3B82F6";
-        }
-        else
-        {
-            label = "FREE";
-            colorHex = "#FF94A3B8";
-        }
-
-        AccountStatusText.Text = label;
-        AccountStatusText.Foreground = new WpfSolidColorBrush((WpfColor)System.Windows.Media.ColorConverter.ConvertFromString(colorHex));
+        bool hasKey = !string.IsNullOrWhiteSpace(_settings.ApiKey);
+        bool direct = _settings.UsesPersonalProvider;
+        HostedGroup.Visibility = !direct || hasKey ? Visibility.Visible : Visibility.Collapsed;
+        HistoryNotice.Visibility = direct && hasKey ? Visibility.Visible : Visibility.Collapsed;
+        bool isPro = hasKey && _daemonIsPro && _activeLicenseProblem is null;
+        AccountStatusBadge.Visibility = hasKey ? Visibility.Visible : Visibility.Collapsed;
+        AccountStatusText.Text = isPro ? "Pro" : _activeLicenseProblem is null ? "Free" : "Check key";
+        AccountStatusText.SetResourceReference(TextBlock.ForegroundProperty,
+            isPro ? "SuccessBrush" : "TextSecondaryBrush");
+        AccessButton.IsEnabled = hasKey && !_checkingAccess;
+        ProviderByokTipText.Text = direct
+            ? "WavType Free · Your provider bills for usage."
+            : isPro ? "Pro · 50 hours per 30 days"
+            : "Pro · $10/month for 50 hours. Choose another provider to use your own key.";
 
         if (_activeLicenseProblem is { } problem)
         {
@@ -741,15 +707,18 @@ public partial class SettingsWindow : Window
         var status = IpcBridge.ReadDaemonStatus();
         if (status is not null)
         {
-            _daemonIsPro = status.IsPro;
-            _activeLicenseProblem = status.LicenseProblem;
+            if (_settings.ApiKey == _lastSavedApiKey)
+            {
+                _settings.IsPro = _daemonIsPro = status.IsPro;
+                _activeLicenseProblem = status.LicenseProblem;
+            }
             UpdateAccountStatusBadge();
 
             switch (status.State)
             {
                 case AppState.Recording:
                     StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "DangerBrush");
-                    StatusLabel.Text = "Recording Audio";
+                    StatusLabel.Text = "Recording";
                     return;
                 case AppState.Checking:
                     StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "ProcessingBrush");
@@ -777,7 +746,7 @@ public partial class SettingsWindow : Window
         if (_settings.Enabled)
         {
             StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "SuccessBrush");
-            StatusLabel.Text = "Ready to dictate";
+            StatusLabel.Text = "Ready";
         }
         else
         {
@@ -799,14 +768,13 @@ public partial class SettingsWindow : Window
         }
 
         PageTitleText.Text = meta.Title;
-        PageDescriptionText.Text = meta.Description;
+        PageDescriptionText.Visibility = Visibility.Collapsed;
 
         foreach (var entry in _pages.Values)
         {
             entry.NavButton.Tag = entry.Id == _currentPage ? "Selected" : null;
         }
 
-        GeneralOverviewBanner.Visibility = _currentPage == "general" ? Visibility.Visible : Visibility.Collapsed;
         AboutHeroPanel.Visibility = _currentPage == "about" ? Visibility.Visible : Visibility.Collapsed;
 
         foreach (var sp in _searchablePanels)
@@ -843,7 +811,6 @@ public partial class SettingsWindow : Window
         var lower = query.ToLowerInvariant();
         var matchCount = 0;
 
-        GeneralOverviewBanner.Visibility = Visibility.Collapsed;
         AboutHeroPanel.Visibility = Visibility.Collapsed;
 
         foreach (var entry in _pages.Values)
@@ -859,19 +826,10 @@ public partial class SettingsWindow : Window
         }
 
         PageTitleText.Text = "Search settings";
+        PageDescriptionText.Visibility = Visibility.Visible;
         PageDescriptionText.Text = $"{matchCount} {(matchCount == 1 ? "group matches" : "groups match")} “{query}”";
         SearchEmptyPanel.Visibility = matchCount == 0 ? Visibility.Visible : Visibility.Collapsed;
         MainScrollViewer.ScrollToTop();
-    }
-
-    private void SearchTextBox_GotFocus(object sender, KeyboardFocusChangedEventArgs e)
-    {
-        SearchContainer.SetResourceReference(Border.BorderBrushProperty, "FocusBrush");
-    }
-
-    private void SearchTextBox_LostFocus(object sender, KeyboardFocusChangedEventArgs e)
-    {
-        SearchContainer.SetResourceReference(Border.BorderBrushProperty, "InputBorderBrush");
     }
 
     private void SearchTextBox_PreviewKeyDown(object sender, System.Windows.Input.KeyEventArgs e)
@@ -990,7 +948,7 @@ public partial class SettingsWindow : Window
                 SaveStateText.SetResourceReference(TextBlock.ForegroundProperty, "DangerBrush");
                 break;
             default:
-                SaveStateText.Text = "Saves automatically";
+                SaveStateText.Text = string.Empty;
                 SaveStateText.SetResourceReference(TextBlock.ForegroundProperty, "TextSecondaryBrush");
                 break;
         }
@@ -1116,15 +1074,18 @@ public partial class SettingsWindow : Window
 
         if (box == HotkeyTextBox)
         {
-            HotkeyTipText.Text = "Listening… press any key combination (Esc to cancel).";
+            HotkeyTipText.Visibility = Visibility.Visible;
+            HotkeyTipText.Text = "Press a shortcut. Esc cancels.";
         }
         else if (box == CancelHotkeyTextBox)
         {
-            CancelHotkeyTipText.Text = "Listening… press any key combination (Esc to cancel).";
+            CancelHotkeyTipText.Visibility = Visibility.Visible;
+            CancelHotkeyTipText.Text = "Press a shortcut. Esc cancels.";
         }
         else if (box == EditHotkeyTextBox)
         {
-            EditHotkeyTipText.Text = "Listening… press any single key or modifier (Esc to cancel).";
+            EditHotkeyTipText.Visibility = Visibility.Visible;
+            EditHotkeyTipText.Text = "Press one key. Esc cancels.";
         }
     }
 
@@ -1146,17 +1107,17 @@ public partial class SettingsWindow : Window
         if (box == HotkeyTextBox)
         {
             HotkeyTextBox.Text = FormatHotkeyForDisplay(_settings.Hotkey);
-            HotkeyTipText.Text = $"Click and press keys. Default: {FormatHotkeyForDisplay(AppConstants.DefaultHotkey)}.";
+            HotkeyTipText.Visibility = Visibility.Collapsed;
         }
         else if (box == CancelHotkeyTextBox)
         {
             CancelHotkeyTextBox.Text = FormatHotkeyForDisplay(_settings.CancelHotkey);
-            CancelHotkeyTipText.Text = $"Click and press keys. Default: {FormatHotkeyForDisplay(AppConstants.DefaultCancelHotkey)}.";
+            CancelHotkeyTipText.Visibility = Visibility.Collapsed;
         }
         else if (box == EditHotkeyTextBox)
         {
             EditHotkeyTextBox.Text = FormatHotkeyForDisplay(_settings.EditHotkey);
-            EditHotkeyTipText.Text = $"Hold this key during recording to speak editing commands. Default: {AppConstants.DefaultEditHotkey}.";
+            EditHotkeyTipText.Visibility = Visibility.Collapsed;
         }
     }
 
@@ -1452,12 +1413,10 @@ public partial class SettingsWindow : Window
             var chip = new Border
             {
                 CornerRadius = new CornerRadius(6),
-                BorderThickness = new Thickness(1),
                 Padding = new Thickness(10, 4, 6, 4),
                 Margin = new Thickness(0, 0, 6, 6)
             };
             chip.SetResourceReference(Border.BackgroundProperty, "AccentLightBrush");
-            chip.SetResourceReference(Border.BorderBrushProperty, "PanelBorderBrush");
 
             var row = new StackPanel { Orientation = System.Windows.Controls.Orientation.Horizontal };
 
@@ -1479,7 +1438,7 @@ public partial class SettingsWindow : Window
                 BorderThickness = new Thickness(0),
                 Cursor = System.Windows.Input.Cursors.Hand,
                 VerticalAlignment = VerticalAlignment.Center,
-                FocusVisualStyle = null,
+                Style = (Style)FindResource("SecondaryButtonStyle"),
                 ToolTip = $"Remove {term}"
             };
             removeBtn.SetResourceReference(WpfButton.ForegroundProperty, "TextSecondaryBrush");
@@ -1591,11 +1550,33 @@ public partial class SettingsWindow : Window
 
     // ==================== PAGE 6: ACCOUNT & PROVIDERS ====================
 
+    private void OpenAccount_Click(object sender, RoutedEventArgs e) =>
+        PlatformWin32.OpenUrl($"{ConfigService.WebsiteUrl}/account");
+
+    private void OpenSource_Click(object sender, RoutedEventArgs e) =>
+        PlatformWin32.OpenUrl("https://github.com/noveiro/wavtype-desktop");
+
+    private bool _checkingAccess;
+
+    private async void CheckAccess_Click(object sender, RoutedEventArgs e)
+    {
+        FlushSave();
+        _checkingAccess = true;
+        AccessButton.IsEnabled = false;
+        AccessButton.Content = IpcBridge.RequestVerifyLicense() ? "Checking…" : "App offline";
+        await Task.Delay(1600);
+        _checkingAccess = false;
+        RefreshDaemonStatus();
+        AccessButton.Content = "Check access";
+    }
+
     private void ApiKeyBox_PasswordChanged(object sender, RoutedEventArgs e)
     {
         UpdatePasswordPlaceholder(ApiKeyBox, ApiKeyPlaceholder);
         if (_isLoading) return;
         _settings.ApiKey = ApiKeyBox.Password.Trim();
+        _settings.IsPro = _daemonIsPro = false;
+        _activeLicenseProblem = null;
         UpdateAccountStatusBadge();
         ScheduleSave();
     }

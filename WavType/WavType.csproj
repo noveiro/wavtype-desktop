@@ -9,10 +9,10 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>WavType</AssemblyName>
     <RootNamespace>WavType</RootNamespace>
-    <Version>1.1.6</Version>
+    <Version>1.1.9</Version>
     <Product>WavType</Product>
     <Company>WavType</Company>
-    <Description>Premium voice typing tool — speak and it types.</Description>
+    <Description>Open-source voice typing for Windows</Description>
     <Copyright>Copyright (c) 2026 WavType</Copyright>
     <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
     <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
@@ -21,6 +21,9 @@
   <ItemGroup>
     <EmbeddedResource Include="Assets\wavtypelogo.png" LogicalName="WavType.Assets.wavtypelogo.png" />
     <EmbeddedResource Include="Assets\cancelled.wav" LogicalName="WavType.Assets.cancelled.wav" />
+    <EmbeddedResource Include="Assets\WavTypeAllo.ttf" LogicalName="WavType.Assets.WavTypeAllo.ttf" />
+    <EmbeddedResource Include="Assets\Allo-OFL.txt" LogicalName="WavType.Assets.Allo-OFL.txt" />
+    <Resource Include="Assets\WavTypeAllo.ttf;Assets\WavTypeAllo-Bold.ttf" />
     <InternalsVisibleTo Include="WavType.Tests" />
   </ItemGroup>
 </Project>

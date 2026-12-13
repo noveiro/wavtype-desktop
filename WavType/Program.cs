@@ -491,7 +491,7 @@ internal sealed class DaemonContext : ApplicationContext
 
     private FailureCode? GetPreflightProblem()
     {
-        if (_settings.IsByok) return null;
+        if (_settings.UsesPersonalProvider) return _settings.IsByok ? null : FailureCode.NoKey;
         if (string.IsNullOrWhiteSpace(_settings.ApiKey)) return FailureCode.NoKey;
         return _licenseProblem;
     }
@@ -767,14 +767,6 @@ internal sealed class DaemonContext : ApplicationContext
                     }
                 }),
                 onLicenseProblem: code => PostToUi(() => SetLicenseProblem(code)),
-                onFallbackProVerified: () => PostToUi(() =>
-                {
-                    if (!_settings.IsPro)
-                    {
-                        _settings.IsPro = true;
-                        try { ConfigService.Save(_settings); } catch { }
-                    }
-                }),
                 ct: cts.Token);
 
             if (cts.IsCancellationRequested || _state != AppState.Processing) return;
@@ -951,7 +943,7 @@ internal sealed class DaemonContext : ApplicationContext
         }
 
         var result = await _apiClient.CheckLicenseStatusAsync(apiKey, _settings.IsPro);
-        if (_disposed) return;
+        if (_disposed || apiKey != _settings.ApiKey) return;
 
         if (result.Error is { } errCode)
         {

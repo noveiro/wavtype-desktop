@@ -500,7 +500,7 @@ public sealed class AudioApiTests
     }
 
     [Fact]
-    public async Task TranscribeAsync_HandlesNoKey_NoSpeech_Cancellation_Offline_AndProxyFallback()
+    public async Task TranscribeAsync_HandlesNoKey_NoSpeech_Cancellation_Offline_AndProviderIsolation()
     {
         var wav = MakeDummyWav();
 
@@ -552,35 +552,26 @@ public sealed class AudioApiTests
             Assert.Equal(FailureCode.Offline, ex.Code);
         }
 
-        // 5. Proxy 502 with CustomApiKey falls back directly to xAI and calls onFallbackProVerified
-        int callCount = 0;
-        bool proVerified = false;
-        using (var client = CreateMockClient(req =>
+        // A hosted failure must never send a saved key or recording to an unselected provider.
+        int calls = 0;
+        using var hosted = CreateMockClient(req =>
         {
-            callCount++;
-            if (req.RequestUri!.Host == "wavtype.com")
-            {
-                return JsonResponse(HttpStatusCode.BadGateway, "proxy down");
-            }
-            Assert.Equal("https://api.x.ai/v1/stt", req.RequestUri.ToString());
-            return JsonResponse(HttpStatusCode.OK, """{"text":"Recovered via direct xAI"}""");
-        }))
-        {
-            var settings = new AppSettings
-            {
-                ApiKey = "wt_key",
-                ApiProvider = "none",
-                CustomApiKey = "xai-backup-key"
-            };
-            var text = await client.TranscribeAsync(
-                wav,
-                settings,
-                onFallbackProVerified: () => proVerified = true);
+            calls++;
+            Assert.Equal("wavtype.com", req.RequestUri!.Host);
+            return JsonResponse(HttpStatusCode.BadGateway, "service unavailable");
+        });
+        var settings = new AppSettings { ApiKey = "wt_key", ApiProvider = "none", CustomApiKey = "saved" };
+        var error = await Assert.ThrowsAsync<TranscriptionException>(() => hosted.TranscribeAsync(wav, settings));
+        Assert.Equal(FailureCode.ServerError, error.Code);
+        Assert.False(settings.IsPro);
+        Assert.Equal(1, calls);
 
-            Assert.Equal("Recovered via direct xAI", text);
-            Assert.Equal(2, callCount);
-            Assert.True(proVerified);
-        }
+        // Selecting a direct provider requires its key even if the WavType key is still saved.
+        settings.ApiProvider = "openai";
+        settings.CustomApiKey = "";
+        error = await Assert.ThrowsAsync<TranscriptionException>(() => hosted.TranscribeAsync(wav, settings));
+        Assert.Equal(FailureCode.NoKey, error.Code);
+        Assert.Equal(1, calls);
     }
 
     [Fact]

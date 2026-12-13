@@ -20,6 +20,7 @@ public sealed class TrayManager : IDisposable
     private readonly Icon _idleIcon;
     private readonly Icon _recordingIcon;
     private readonly ContextMenuStrip _contextMenu;
+    private readonly Font _menuFont;
     private readonly ToolStripMenuItem _enableShortcutItem;
     private readonly NotifyIcon _notifyIcon;
 
@@ -38,12 +39,13 @@ public sealed class TrayManager : IDisposable
         _idleIcon = CreateIdleIcon();
         _recordingIcon = CreateRecordingIcon();
 
-        _contextMenu = new ContextMenuStrip();
+        _menuFont = new Font(FloatingPill.PillFont.Family, 10f, FontStyle.Regular, GraphicsUnit.Point);
+        _contextMenu = new ContextMenuStrip { Font = _menuFont };
 
-        var openSettingsItem = new ToolStripMenuItem($"Open {AppConstants.AppName} Settings");
+        var openSettingsItem = new ToolStripMenuItem("Settings");
         openSettingsItem.Click += (_, _) => RaiseEvent(TrayEvent.OpenSettings);
 
-        _enableShortcutItem = new ToolStripMenuItem("Enable Shortcut")
+        _enableShortcutItem = new ToolStripMenuItem("Voice typing")
         {
             Checked = shortcutsEnabled,
             CheckOnClick = false
@@ -239,6 +241,7 @@ public sealed class TrayManager : IDisposable
         catch { }
 
         try { _contextMenu.Dispose(); } catch { }
+        _menuFont.Dispose();
         try { _idleIcon.Dispose(); } catch { }
         try { _recordingIcon.Dispose(); } catch { }
     }

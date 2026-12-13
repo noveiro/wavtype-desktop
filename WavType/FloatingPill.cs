@@ -627,7 +627,7 @@ public sealed class FloatingPill : IDisposable
             return PillHitRegion.CancelButton;
         }
 
-        // Right confirm / retry button (40x40 circle at 188,30) — hidden during Transcribing/ProcessingEdit
+        // Right confirm / retry button (40x40 circle at 188,30) â€” hidden during Transcribing/ProcessingEdit
         bool rightButtonVisible = mode is PillMode.Listening or PillMode.Editing or PillMode.Failed;
         if (rightButtonVisible)
         {
@@ -828,7 +828,7 @@ public sealed class FloatingPill : IDisposable
         // 2. Left cancel button (40x40 at center 30, 30)
         DrawCancelButton(g, mode, hoverRegion == PillHitRegion.CancelButton, pressedRegion == PillHitRegion.CancelButton);
 
-        // 3. Right action button (40x40 at center 188, 30) — hidden during Transcribing/ProcessingEdit
+        // 3. Right action button (40x40 at center 188, 30) â€” hidden during Transcribing/ProcessingEdit
         bool rightButtonVisible = mode is PillMode.Listening or PillMode.Editing or PillMode.Failed;
         if (rightButtonVisible)
         {
@@ -979,22 +979,14 @@ public sealed class FloatingPill : IDisposable
         double elapsedSecs,
         double editElapsedSecs)
     {
-        using var sf = new StringFormat
-        {
-            Alignment = StringAlignment.Center,
-            LineAlignment = StringAlignment.Center,
-            FormatFlags = StringFormatFlags.NoWrap,
-            Trimming = StringTrimming.EllipsisCharacter
-        };
-
         switch (mode)
         {
             case PillMode.Listening:
-                DrawFittedText(g, "LISTENING", ColorWhite, rect, 16.0f, 12.0f, FontStyle.Bold, isMono: false, sf);
+                DrawFittedText(g, "LISTENING", ColorWhite, rect, 16.0f, 12.0f);
                 break;
 
             case PillMode.Editing:
-                DrawFittedText(g, "EDITING", ColorBlue, rect, 16.5f, 12.0f, FontStyle.Bold, isMono: false, sf);
+                DrawFittedText(g, "EDITING", ColorBlue, rect, 16.5f, 12.0f);
                 break;
 
             case PillMode.Transcribing:
@@ -1002,13 +994,11 @@ public sealed class FloatingPill : IDisposable
             {
                 var topRect = new RectangleF(rect.X, rect.Y + 8f, rect.Width, 21f);
                 var subRect = new RectangleF(rect.X, rect.Y + 30f, rect.Width, 14f);
-                DrawFittedText(g, "TRANSCRIBING", ColorWhite, topRect, 15.5f, 11.5f, FontStyle.Bold, isMono: false, sf);
+                DrawFittedText(g, "TRANSCRIBING", ColorWhite, topRect, 15.5f, 11.5f);
 
-                string timerText = mode == PillMode.ProcessingEdit
-                    ? $"{elapsedSecs:0.0} + {editElapsedSecs:0.0}"
-                    : $"{elapsedSecs:0.0}";
+                string? editTimer = mode == PillMode.ProcessingEdit ? $"+ {editElapsedSecs:0.0}" : null;
                 var subColor = Color.FromArgb(210, 255, 255, 255); // opacity 0.82
-                DrawFittedText(g, timerText, subColor, subRect, 10.5f, 8.5f, FontStyle.Regular, isMono: true, sf);
+                DrawFittedText(g, $"{elapsedSecs:0.0}", subColor, subRect, 10.5f, 8.5f, editTimer);
                 break;
             }
 
@@ -1025,53 +1015,76 @@ public sealed class FloatingPill : IDisposable
                 {
                     var topRect = new RectangleF(rect.X, rect.Y + 8f, rect.Width, 21f);
                     var subRect = new RectangleF(rect.X, rect.Y + 30f, rect.Width, 14f);
-                    DrawFittedText(g, "FAILED", pulseRed, topRect, 16.0f, 12.0f, FontStyle.Bold, isMono: false, sf);
-                    DrawFittedText(g, state.FailureLabel!.Trim(), ColorSubRed, subRect, 10.0f, 7.5f, FontStyle.Bold, isMono: true, sf);
+                    DrawFittedText(g, "FAILED", pulseRed, topRect, 16.0f, 12.0f);
+                    DrawFittedText(g, state.FailureLabel!.Trim(), ColorSubRed, subRect, 10.0f, 7.5f);
                 }
                 else
                 {
-                    DrawFittedText(g, "FAILED", pulseRed, rect, 16.5f, 12.0f, FontStyle.Bold, isMono: false, sf);
+                    DrawFittedText(g, "FAILED", pulseRed, rect, 16.5f, 12.0f);
                 }
                 break;
             }
         }
     }
 
-    private static void DrawFittedText(
-        Graphics g,
-        string text,
-        Color color,
-        RectangleF rect,
-        float maxPx,
-        float minPx,
-        FontStyle style,
-        bool isMono,
-        StringFormat sf)
+    // GDI+ needs the original font memory for the lifetime of the private collection.
+    // This embedded face is Allo at wght 540, ROND 100, opsz 14. No system installation.
+    internal static class PillFont
     {
-        string family = isMono ? "Consolas" : "Segoe UI";
-        float size = maxPx;
-        Font? chosen = null;
+        private static readonly PrivateFontCollection Collection = new();
+        private static readonly byte[] Data;
+        internal static readonly FontFamily Family;
 
-        try
+        // WinForms menus use GDI. Register this font privately for this process.
+        [DllImport("gdi32.dll")]
+        private static extern IntPtr AddFontMemResourceEx(IntPtr data, uint size, IntPtr reserved, out uint count);
+
+        static unsafe PillFont()
         {
-            while (size >= minPx)
+            using var stream = typeof(FloatingPill).Assembly
+                .GetManifestResourceStream("WavType.Assets.WavTypeAllo.ttf")
+                ?? throw new InvalidDataException("Missing embedded pill font.");
+            Data = GC.AllocateArray<byte>(checked((int)stream.Length), pinned: true);
+            stream.ReadExactly(Data);
+            fixed (byte* address = Data)
             {
-                chosen?.Dispose();
-                chosen = new Font(family, size, style, GraphicsUnit.Pixel);
-                var measured = g.MeasureString(text, chosen, int.MaxValue, sf);
-                if (measured.Width <= rect.Width - 2f || size <= minPx + 0.25f)
-                {
-                    break;
-                }
-                size -= 0.75f;
+                AddFontMemResourceEx((IntPtr)address, (uint)Data.Length, IntPtr.Zero, out _);
+                Collection.AddMemoryFont((IntPtr)address, Data.Length);
             }
-
-            using var brush = new SolidBrush(color);
-            g.DrawString(text, chosen!, brush, rect, sf);
+            Family = Collection.Families[0];
         }
-        finally
+    }
+
+    private static void DrawFittedText(
+        Graphics g, string text, Color color, RectangleF rect, float maxPx, float minPx, string? editTimer = null)
+    {
+        // Center the visible glyphs so uppercase labels and numbers share the same optical center.
+        using var path = new GraphicsPath();
+        using var format = StringFormat.GenericTypographic;
+        path.AddString(text, PillFont.Family, (int)FontStyle.Regular, maxPx, PointF.Empty, format);
+        var ink = path.GetBounds();
+        if (ink.Width <= 0) return;
+
+        // Share the baseline and center both times as one line, even as digit counts change.
+        using var editPath = editTimer is null ? null : new GraphicsPath();
+        if (editPath != null)
         {
-            chosen?.Dispose();
+            editPath.AddString(editTimer!, PillFont.Family, (int)FontStyle.Regular, maxPx,
+                new PointF(ink.Right + 3f, 0), format);
+            ink = RectangleF.Union(ink, editPath.GetBounds());
+        }
+        float scale = Math.Clamp((rect.Width - 2f) / ink.Width, minPx / maxPx, 1f);
+        using var transform = new Matrix(scale, 0, 0, scale,
+            rect.X + rect.Width / 2 - scale * (ink.X + ink.Width / 2),
+            rect.Y + rect.Height / 2 - scale * (ink.Y + ink.Height / 2));
+        path.Transform(transform);
+        using var brush = new SolidBrush(color);
+        g.FillPath(brush, path);
+        if (editPath != null)
+        {
+            editPath.Transform(transform);
+            using var editBrush = new SolidBrush(ColorBlue);
+            g.FillPath(editBrush, editPath);
         }
     }
 

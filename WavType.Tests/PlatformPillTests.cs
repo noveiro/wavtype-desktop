@@ -9,6 +9,33 @@ namespace WavType.Tests;
 
 public sealed class PlatformPillTests
 {
+    [Fact]
+    public void ProcessingEdit_ColorsOnlyEditTimeBlue()
+    {
+        using var bitmap = new Bitmap(FloatingPill.CanvasWidth, FloatingPill.CanvasHeight);
+        using (var g = Graphics.FromImage(bitmap))
+            FloatingPill.RenderPill(g, PillVisualState.ProcessingEdit, 0, 1.2, 0.4, PillHitRegion.None, PillHitRegion.None);
+
+        var pixels = (from x in Enumerable.Range(54, 152)
+                      from y in Enumerable.Range(34, 14)
+                      let c = bitmap.GetPixel(x, y)
+                      where c.B > 100
+                      select (x, c)).ToArray();
+        var white = pixels.Where(p => p.c.R == p.c.B).ToArray();
+        var blue = pixels.Where(p => p.c.B > p.c.G && p.c.G > p.c.R).ToArray();
+        Assert.NotEmpty(white);
+        Assert.NotEmpty(blue);
+        Assert.True(white.Max(p => p.x) < blue.Min(p => p.x));
+    }
+
+    [Fact]
+    public void PillFont_LoadsPrivateAlloFace()
+    {
+        var face = FloatingPill.PillFont.Family;
+        Assert.Equal("WavType Allo", face.Name);
+        Assert.True(face.IsStyleAvailable(FontStyle.Regular));
+    }
+
     [Theory]
     [InlineData("CmdOrCtrl+Shift+V", PlatformWin32.MOD_CONTROL | PlatformWin32.MOD_SHIFT, (uint)'V')]
     [InlineData("CmdOrCtrl+Shift+X", PlatformWin32.MOD_CONTROL | PlatformWin32.MOD_SHIFT, (uint)'X')]
