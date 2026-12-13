@@ -1,0 +1,26 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net9.0-windows</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <UseWindowsForms>true</UseWindowsForms>
+    <AllowUnsafeBlocks>true</AllowUnsafeBlocks>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <AssemblyName>WavType</AssemblyName>
+    <RootNamespace>WavType</RootNamespace>
+    <Version>1.1.6</Version>
+    <Product>WavType</Product>
+    <Company>WavType</Company>
+    <Description>Premium voice typing tool — speak and it types.</Description>
+    <Copyright>Copyright (c) 2026 WavType</Copyright>
+    <ApplicationIcon>Assets\icon.ico</ApplicationIcon>
+    <ApplicationHighDpiMode>PerMonitorV2</ApplicationHighDpiMode>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <EmbeddedResource Include="Assets\wavtypelogo.png" LogicalName="WavType.Assets.wavtypelogo.png" />
+    <EmbeddedResource Include="Assets\cancelled.wav" LogicalName="WavType.Assets.cancelled.wav" />
+    <InternalsVisibleTo Include="WavType.Tests" />
+  </ItemGroup>
+</Project>

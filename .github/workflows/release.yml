@@ -1,0 +1,52 @@
+name: Build & Release
+
+on:
+  push:
+    branches: [ main ]
+    tags: [ 'v*' ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build-and-test:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 9
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '9.0.x'
+
+      - name: Restore & Test
+        run: dotnet test WavType.sln -c Release
+
+      - name: Publish Release
+        run: |
+          dotnet publish WavType/WavType.csproj -c Release -r win-x64 --no-self-contained -o publish/WavType
+          Compress-Archive -Path publish/WavType/* -DestinationPath WavType-win-x64.zip -Force
+          $hash = (Get-FileHash WavType-win-x64.zip -Algorithm SHA256).Hash.ToLower()
+          "$hash  WavType-win-x64.zip" | Out-File -FilePath SHA256SUMS.txt -Encoding ascii
+        shell: pwsh
+
+      - name: Upload Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: WavType-win-x64
+          path: |
+            WavType-win-x64.zip
+            SHA256SUMS.txt
+
+      - name: Create GitHub Release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            WavType-win-x64.zip
+            SHA256SUMS.txt

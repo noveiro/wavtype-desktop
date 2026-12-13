@@ -1,0 +1,8 @@
+<Project>
+  <PropertyGroup Condition="'$(CI)' != 'true' and Exists('C:\Projects')">
+    <BaseIntermediateOutputPath>C:\Projects\WavTypeNative-build\obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
+    <BaseIntermediateOutputPath Condition="'$(BaseIntermediateOutputPath)' == ''">obj\</BaseIntermediateOutputPath>
+    <MSBuildProjectExtensionsPath>$(BaseIntermediateOutputPath)</MSBuildProjectExtensionsPath>
+    <BaseOutputPath>C:\Projects\WavTypeNative-build\bin\$(MSBuildProjectName)\</BaseOutputPath>
+  </PropertyGroup>
+</Project>
