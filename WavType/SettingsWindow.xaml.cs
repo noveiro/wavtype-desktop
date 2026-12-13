@@ -1720,6 +1720,48 @@ public partial class SettingsWindow : Window
         encoder.Save(fs);
     }
 
+    private void ForceQuitButton_Click(object sender, RoutedEventArgs e)
+    {
+        try
+        {
+            IpcBridge.RequestQuitApp();
+        }
+        catch
+        {
+            // Ignore IPC errors and proceed to force-terminate all WavType processes.
+        }
+
+        try
+        {
+            System.Threading.Thread.Sleep(150);
+            var currentPid = System.Diagnostics.Process.GetCurrentProcess().Id;
+            foreach (var proc in System.Diagnostics.Process.GetProcessesByName("WavType"))
+            {
+                try
+                {
+                    if (proc.Id != currentPid && !proc.HasExited)
+                    {
+                        proc.Kill(entireProcessTree: true);
+                    }
+                }
+                catch
+                {
+                    // Ignore races with processes already exiting.
+                }
+                finally
+                {
+                    proc.Dispose();
+                }
+            }
+        }
+        catch
+        {
+            // Best-effort cleanup.
+        }
+
+        Environment.Exit(0);
+    }
+
     private void Window_Deactivated(object? sender, EventArgs e)
     {
         if (_capturingBox is not null)

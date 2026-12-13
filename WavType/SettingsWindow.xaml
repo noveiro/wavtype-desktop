@@ -777,8 +777,44 @@
                     <TextBlock x:Name="SidebarVersionText"
                                Text="v1.1.6"
                                FontSize="10.5"
-                               Margin="15,0,0,0"
+                               Margin="15,0,0,12"
                                Foreground="{DynamicResource TextSecondaryBrush}" />
+                    <Button x:Name="ForceQuitButton"
+                            Content="Force quit app"
+                            FontSize="11.5"
+                            FontWeight="Medium"
+                            Padding="10,7"
+                            HorizontalAlignment="Stretch"
+                            HorizontalContentAlignment="Center"
+                            Cursor="Hand"
+                            Foreground="{DynamicResource DangerBrush}"
+                            Background="{DynamicResource DangerBgBrush}"
+                            BorderBrush="{DynamicResource DangerBrush}"
+                            BorderThickness="1"
+                            FocusVisualStyle="{x:Null}"
+                            Click="ForceQuitButton_Click">
+                        <Button.Template>
+                            <ControlTemplate TargetType="Button">
+                                <Border x:Name="Bd"
+                                        Background="{TemplateBinding Background}"
+                                        BorderBrush="{TemplateBinding BorderBrush}"
+                                        BorderThickness="{TemplateBinding BorderThickness}"
+                                        CornerRadius="6"
+                                        Padding="{TemplateBinding Padding}">
+                                    <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                      VerticalAlignment="Center" />
+                                </Border>
+                                <ControlTemplate.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter TargetName="Bd" Property="Opacity" Value="0.88" />
+                                    </Trigger>
+                                    <Trigger Property="IsPressed" Value="True">
+                                        <Setter TargetName="Bd" Property="Opacity" Value="0.72" />
+                                    </Trigger>
+                                </ControlTemplate.Triggers>
+                            </ControlTemplate>
+                        </Button.Template>
+                    </Button>
                 </StackPanel>
 
                 <!-- 7 Navigation Categories -->
