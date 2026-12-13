@@ -1,27 +1,35 @@
 # WavType
 
-Fast, lightweight, open-source voice typing for Windows. Press a hotkey, speak, press again — your words are transcribed and copied (or auto-pasted) straight into whatever app you're using.
+Voice typing for Windows. Press Ctrl+Shift+V, speak, then press it again to paste. Ctrl+Shift+X cancels a recording. You can change both shortcuts in Settings.
 
-**Free forever with your own API keys** (OpenAI, xAI, Gemini, ElevenLabs, OpenRouter, Azure, or any OpenAI-compatible endpoint). Optional hosted **WavType Pro** is also available at [wavtype.com](https://wavtype.com) if you don't want to manage API keys.
+## Install with your AI agent
 
-## Features
-- **100% Native Windows (.NET 9 / Win32 / WPF)** — no Electron, no Chromium, ~15 MB idle RAM, <200 ms cold startup.
-- **Global Hotkeys** — start/stop recording and cancel from any app.
-- **Hold-to-Edit** — hold `Shift` (configurable) mid-recording to speak editing instructions before output.
-- **Clipboard First, Safe Auto-Paste** — always copies to clipboard; optionally auto-pastes only if your cursor hasn't moved.
-- **Bring Your Own Key (Free)** — plug in your own STT and optional LLM refinement keys directly. Your keys stay locally in `%APPDATA%\WavType\settings.json`.
-- **Transparent & Open Source** — zero telemetry; every release is built directly from this repository via GitHub Actions.
+1. Open [wavtype.com](https://wavtype.com/) and click **Copy prompt**.
+2. Paste it into a coding agent on your Windows PC. The agent checks your setup, builds the pinned source and shows you where the app is.
+3. Open **Settings → Account & providers**. Use your own provider key or connect WavType Pro. Enter keys directly in the app.
 
-## Download
-Grab the latest `WavType-win-x64.zip` from the [Releases](../../releases) page, extract it, and run `WavType.exe`.
+Windows x64 builds require Git and the [.NET 9 SDK and Windows Desktop runtime](https://dotnet.microsoft.com/en-us/download/dotnet/9.0). Keep the WavType folder together.
 
-> **Requires:** [.NET 9 Desktop Runtime (x64)](https://dotnet.microsoft.com/en-us/download/dotnet/9.0) on Windows 10/11.
+## Instructions for coding agents
 
-## Build from Source
+Read the [current build prompt](https://wavtype.com/install.txt) and [release manifest](https://wavtype.com/api/version). Use the exact repository and commit in the manifest. Never fall back to an old installer, cached prompt or arbitrary tag. If the sources disagree or verification fails, stop and explain.
+
+Build in a separate folder. Verify the full commit with `git rev-parse HEAD`, then check the published `WavType.dll` product version and commit against the manifest. After launch, confirm the running executable path and the version at the bottom of Settings. A running older copy can receive the hotkey even when the new build succeeded.
+
+When updating, preserve existing settings and local edits. Ask before stopping a running copy, changing shortcuts or enabling startup. Never request a user's API key in chat.
+
+## Development
+
+From a verified checkout in PowerShell, run the tests and publish to a new folder.
+
 ```powershell
+$env:CI = "true"
 dotnet test WavType.sln -c Release
-dotnet run --project WavType/WavType.csproj -c Release
+dotnet publish WavType/WavType.csproj -c Release -r win-x64 --no-self-contained -o ../WavType-build
 ```
 
+Include [LICENSE](LICENSE) and [the Allo font license](WavType/Assets/Allo-OFL.txt) when distributing a build.
+
 ## License
+
 [MIT](LICENSE)
