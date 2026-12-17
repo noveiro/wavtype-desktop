@@ -235,37 +235,20 @@ public sealed class AudioApiTests
     #region ApiClient Request Building Tests
 
     [Fact]
-    public async Task BuildProxySttRequest_SetsExpectedHeadersAndMultipartFields()
+    public async Task LegacyAccountKeyAlone_NeverAuthorizesAudioOrWriting()
     {
-        var wav = MakeDummyWav(32_000); // 1.0s
-        var settings = new AppSettings
+        int calls = 0;
+        using var client = CreateMockClient(req =>
         {
-            ApiKey = "wt_test_license",
-            Dictionary = "Alaverde, UEFN, " + new string('x', 60) // >50 chars filtered out
-        };
-
-        using var req = ApiClient.BuildProxySttRequest(
-            "https://wavtype.com/",
-            "wt_test_license",
-            settings,
-            wav,
-            "fp-sha256-abc",
-            "TEST-PC");
-
-        Assert.Equal(HttpMethod.Post, req.Method);
-        Assert.Equal("https://wavtype.com/api/stt", req.RequestUri!.ToString());
-        Assert.Equal("Bearer wt_test_license", req.Headers.GetValues("Authorization").Single());
-        Assert.Equal("fp-sha256-abc", req.Headers.GetValues("x-device-fingerprint").Single());
-        Assert.Equal("TEST-PC", req.Headers.GetValues("x-device-name").Single());
-        Assert.Equal("1", req.Headers.GetValues("x-audio-duration").Single());
-
-        var multipartText = await req.Content!.ReadAsStringAsync();
-        Assert.Contains("name=format", multipartText);
-        Assert.Contains("name=language", multipartText);
-        Assert.Contains("Alaverde", multipartText);
-        Assert.Contains("UEFN", multipartText);
-        Assert.DoesNotContain(new string('x', 60), multipartText);
-        Assert.Contains("recording.wav", multipartText);
+            calls++;
+            return JsonResponse(HttpStatusCode.OK, "{}");
+        });
+        var settings = new AppSettings { ApiKey = "wt_account", CustomApiKey = "unused" };
+        var error = await Assert.ThrowsAsync<TranscriptionException>(() => client.TranscribeAsync(MakeDummyWav(), settings));
+        Assert.Equal(FailureCode.NoKey, error.Code);
+        Assert.Equal("test", await client.RefineTranscriptionAsync("test", "", "", settings));
+        Assert.Equal("test", await client.ApplyEditingCommandsAsync("test", new[] { MakeDummyWav() }, settings));
+        Assert.Equal(0, calls);
     }
 
     [Fact]
@@ -419,38 +402,38 @@ public sealed class AudioApiTests
     public void ClassifyHttpFailure_MatchesMainJsFailureCodes()
     {
         Assert.Equal(
-            FailureCode.InvalidKey,
-            ApiClient.ClassifyHttpFailure(HttpStatusCode.Unauthorized, "{}", useDirectKey: false, "xai").Code);
+            FailureCode.ProviderAuth,
+            ApiClient.ClassifyHttpFailure(HttpStatusCode.Unauthorized, "{}", "xai").Code);
 
         Assert.Equal(
             FailureCode.ProviderAuth,
-            ApiClient.ClassifyHttpFailure(HttpStatusCode.Unauthorized, "{}", useDirectKey: true, "openai").Code);
+            ApiClient.ClassifyHttpFailure(HttpStatusCode.Unauthorized, "{}", "openai").Code);
 
         Assert.Equal(
             FailureCode.DeviceLimitExceeded,
-            ApiClient.ClassifyHttpFailure(HttpStatusCode.Forbidden, """{"code":"DEVICE_LIMIT_EXCEEDED"}""", useDirectKey: false, "xai").Code);
-
-        Assert.Equal(
-            FailureCode.UsageLimit,
-            ApiClient.ClassifyHttpFailure(HttpStatusCode.Forbidden, """{"error":"Monthly usage limit reached"}""", useDirectKey: false, "xai").Code);
+            ApiClient.ClassifyHttpFailure(HttpStatusCode.Forbidden, """{"code":"DEVICE_LIMIT_EXCEEDED"}""", "xai").Code);
 
         Assert.Equal(
             FailureCode.ProviderAuth,
-            ApiClient.ClassifyHttpFailure(HttpStatusCode.Forbidden, """{"error":"Forbidden"}""", useDirectKey: true, "elevenlabs").Code);
+            ApiClient.ClassifyHttpFailure(HttpStatusCode.Forbidden, """{"error":"Monthly usage limit reached"}""", "xai").Code);
+
+        Assert.Equal(
+            FailureCode.ProviderAuth,
+            ApiClient.ClassifyHttpFailure(HttpStatusCode.Forbidden, """{"error":"Forbidden"}""", "elevenlabs").Code);
 
         Assert.Equal(
             FailureCode.RateLimit,
-            ApiClient.ClassifyHttpFailure((HttpStatusCode)429, "slow down", useDirectKey: false, "xai").Code);
+            ApiClient.ClassifyHttpFailure((HttpStatusCode)429, "slow down", "xai").Code);
 
-        var proxy502 = ApiClient.ClassifyHttpFailure(HttpStatusCode.BadGateway, "upstream fail", useDirectKey: false, "xai");
-        Assert.Equal(FailureCode.ServerError, proxy502.Code);
-        Assert.Equal("WavType 502", proxy502.Detail);
+        var provider502 = ApiClient.ClassifyHttpFailure(HttpStatusCode.BadGateway, "upstream fail", "xai");
+        Assert.Equal(FailureCode.ServerError, provider502.Code);
+        Assert.Equal("xai 502", provider502.Detail);
 
-        var byok503 = ApiClient.ClassifyHttpFailure(HttpStatusCode.ServiceUnavailable, "overloaded", useDirectKey: true, "openai");
+        var byok503 = ApiClient.ClassifyHttpFailure(HttpStatusCode.ServiceUnavailable, "overloaded", "openai");
         Assert.Equal(FailureCode.ServerError, byok503.Code);
         Assert.Equal("openai 503", byok503.Detail);
 
-        var badReq = ApiClient.ClassifyHttpFailure(HttpStatusCode.BadRequest, """{"error":{"message":"Invalid audio format"}}""", useDirectKey: true, "openai");
+        var badReq = ApiClient.ClassifyHttpFailure(HttpStatusCode.BadRequest, """{"error":{"message":"Invalid audio format"}}""", "openai");
         Assert.Equal(FailureCode.Unknown, badReq.Code);
         Assert.Equal("Invalid audio format", badReq.Detail);
     }
@@ -467,36 +450,32 @@ public sealed class AudioApiTests
             var auth = req.Headers.GetValues("Authorization").Single();
             return auth switch
             {
-                "Bearer valid-pro" => JsonResponse(HttpStatusCode.OK, """{"tier":"pro"}"""),
+                "Bearer valid-sync" => JsonResponse(HttpStatusCode.OK, """{"valid":true}"""),
                 "Bearer dev-limit" => JsonResponse(HttpStatusCode.Forbidden, """{"code":"DEVICE_LIMIT_EXCEEDED"}"""),
                 "Bearer bad-key" => JsonResponse(HttpStatusCode.Unauthorized, """{"error":"invalid"}"""),
                 _ => JsonResponse(HttpStatusCode.BadGateway, "gateway error")
             };
         });
 
-        var empty = await client.CheckLicenseStatusAsync("", cachedIsPro: true);
+        var empty = await client.CheckLicenseStatusAsync("");
         Assert.False(empty.IsValid);
-        Assert.Equal("free", empty.Tier);
         Assert.Null(empty.Error);
 
-        var valid = await client.CheckLicenseStatusAsync("valid-pro", cachedIsPro: false);
+        var valid = await client.CheckLicenseStatusAsync("valid-sync");
         Assert.True(valid.IsValid);
-        Assert.Equal("pro", valid.Tier);
         Assert.Null(valid.Error);
 
-        var devLimit = await client.CheckLicenseStatusAsync("dev-limit", cachedIsPro: true);
+        var devLimit = await client.CheckLicenseStatusAsync("dev-limit");
         Assert.False(devLimit.IsValid);
         Assert.Equal(FailureCode.DeviceLimitExceeded, devLimit.Error);
 
-        var invalid = await client.CheckLicenseStatusAsync("bad-key", cachedIsPro: true);
+        var invalid = await client.CheckLicenseStatusAsync("bad-key");
         Assert.False(invalid.IsValid);
         Assert.Equal(FailureCode.InvalidKey, invalid.Error);
 
-        // 5xx preserves cached Pro tier
-        var serverErr = await client.CheckLicenseStatusAsync("server-502", cachedIsPro: true);
-        Assert.True(serverErr.IsValid);
-        Assert.Equal("pro", serverErr.Tier);
-        Assert.Null(serverErr.Error);
+        var serverErr = await client.CheckLicenseStatusAsync("server-502");
+        Assert.False(serverErr.IsValid);
+        Assert.Equal(FailureCode.Offline, serverErr.Error);
     }
 
     [Fact]
@@ -504,7 +483,7 @@ public sealed class AudioApiTests
     {
         var wav = MakeDummyWav();
 
-        // 1. Missing license key without BYOK throws NoKey
+        // 1. Missing provider key throws NoKey
         using (var client = CreateMockClient(_ => JsonResponse(HttpStatusCode.OK, """{"text":"never"}""")))
         {
             var ex = await Assert.ThrowsAsync<TranscriptionException>(() =>
@@ -516,7 +495,7 @@ public sealed class AudioApiTests
         using (var client = CreateMockClient(_ => JsonResponse(HttpStatusCode.OK, """{"text":"   "}""")))
         {
             var ex = await Assert.ThrowsAsync<TranscriptionException>(() =>
-                client.TranscribeAsync(wav, new AppSettings { ApiKey = "wt_key" }));
+                client.TranscribeAsync(wav, new AppSettings { ApiProvider = "xai", CustomApiKey = "xai-test" }));
             Assert.Equal(FailureCode.NoSpeech, ex.Code);
         }
 
@@ -529,7 +508,7 @@ public sealed class AudioApiTests
         {
             using var cts = new CancellationTokenSource(TimeSpan.FromMilliseconds(30));
             await Assert.ThrowsAnyAsync<OperationCanceledException>(() =>
-                client.TranscribeAsync(wav, new AppSettings { ApiKey = "wt_key", RequestTimeout = 15 }, ct: cts.Token));
+                client.TranscribeAsync(wav, new AppSettings { ApiProvider = "xai", CustomApiKey = "xai-test", RequestTimeout = 15 }, ct: cts.Token));
         }
 
         // 3b. Request timeout (user CT not cancelled) throws Timeout failure
@@ -540,7 +519,7 @@ public sealed class AudioApiTests
         }))
         {
             var ex = await Assert.ThrowsAsync<TranscriptionException>(() =>
-                client.TranscribeAsync(wav, new AppSettings { ApiKey = "wt_key", RequestTimeout = 1 }));
+                client.TranscribeAsync(wav, new AppSettings { ApiProvider = "xai", CustomApiKey = "xai-test", RequestTimeout = 1 }));
             Assert.Equal(FailureCode.Timeout, ex.Code);
         }
 
@@ -548,34 +527,33 @@ public sealed class AudioApiTests
         using (var client = CreateMockClient((_, _) => throw new HttpRequestException("DNS failure")))
         {
             var ex = await Assert.ThrowsAsync<TranscriptionException>(() =>
-                client.TranscribeAsync(wav, new AppSettings { ApiKey = "wt_key" }));
+                client.TranscribeAsync(wav, new AppSettings { ApiProvider = "xai", CustomApiKey = "xai-test" }));
             Assert.Equal(FailureCode.Offline, ex.Code);
         }
 
-        // A hosted failure must never send a saved key or recording to an unselected provider.
+        // A saved sync key and a stale provider key cannot enable transcription.
         int calls = 0;
-        using var hosted = CreateMockClient(req =>
+        using var clientWithoutKey = CreateMockClient(req =>
         {
             calls++;
             Assert.Equal("wavtype.com", req.RequestUri!.Host);
             return JsonResponse(HttpStatusCode.BadGateway, "service unavailable");
         });
         var settings = new AppSettings { ApiKey = "wt_key", ApiProvider = "none", CustomApiKey = "saved" };
-        var error = await Assert.ThrowsAsync<TranscriptionException>(() => hosted.TranscribeAsync(wav, settings));
-        Assert.Equal(FailureCode.ServerError, error.Code);
-        Assert.False(settings.IsPro);
-        Assert.Equal(1, calls);
+        var error = await Assert.ThrowsAsync<TranscriptionException>(() => clientWithoutKey.TranscribeAsync(wav, settings));
+        Assert.Equal(FailureCode.NoKey, error.Code);
+        Assert.Equal(0, calls);
 
         // Selecting a direct provider requires its key even if the WavType key is still saved.
         settings.ApiProvider = "openai";
         settings.CustomApiKey = "";
-        error = await Assert.ThrowsAsync<TranscriptionException>(() => hosted.TranscribeAsync(wav, settings));
+        error = await Assert.ThrowsAsync<TranscriptionException>(() => clientWithoutKey.TranscribeAsync(wav, settings));
         Assert.Equal(FailureCode.NoKey, error.Code);
-        Assert.Equal(1, calls);
+        Assert.Equal(0, calls);
     }
 
     [Fact]
-    public async Task RefineAndEditingCommands_WorkAcrossProxyAndDirectProviders()
+    public async Task RefineAndEditingCommands_UseDirectProvidersOnly()
     {
         var seenBodies = new List<string>();
         var seenUrls = new List<string>();
@@ -590,23 +568,12 @@ public sealed class AudioApiTests
             {
                 return JsonResponse(HttpStatusCode.OK, """{"text":"make it uppercase"}""");
             }
-            if (req.RequestUri.AbsolutePath.EndsWith("/api/refine", StringComparison.Ordinal))
-            {
-                return JsonResponse(HttpStatusCode.OK, """{"text":"Refined via proxy."}""");
-            }
             return JsonResponse(HttpStatusCode.OK, """{"choices":[{"message":{"content":"HELLO WORLD"}}]}""");
         });
 
-        // 1. Proxy refinement
-        var proxySettings = new AppSettings
-        {
-            ApiKey = "wt_key",
-            LlmProvider = "none",
-            LlmPrompt = "Always end with a period."
-        };
-        var refinedProxy = await client.RefineTranscriptionAsync("hello world", "Code.exe", "Code.exe", proxySettings);
-        Assert.Equal("Refined via proxy.", refinedProxy);
-        Assert.Contains("Always end with a period.", seenBodies.Last());
+        var disabled = new AppSettings { ApiKey = "wt_key", LlmProvider = "none" };
+        Assert.Equal("hello world", await client.RefineTranscriptionAsync("hello world", "", "", disabled));
+        Assert.Empty(seenUrls);
 
         // 2. Direct Cerebras refinement
         var cerebrasSettings = new AppSettings

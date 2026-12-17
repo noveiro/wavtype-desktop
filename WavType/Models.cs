@@ -11,7 +11,7 @@ namespace WavType;
 public static class AppConstants
 {
     public const string AppName = "WavType";
-    public const string AppVersion = "1.1.9";
+    public const string AppVersion = "1.2.0";
     public const string DefaultHotkey = "CmdOrCtrl+Shift+V";
     public const string DefaultCancelHotkey = "CmdOrCtrl+Shift+X";
     public const string DefaultEditHotkey = "Shift";
@@ -104,10 +104,10 @@ public static class Failures
 
     public static string GetDefaultMessage(FailureCode code) => code switch
     {
-        FailureCode.NoKey => "Open Account & providers to add your WavType key or choose a provider.",
-        FailureCode.InvalidKey => "Your WavType license key was not recognized. Re-copy it from your account page and paste it in Settings > Account.",
+        FailureCode.NoKey => "Choose a transcription provider and enter its API key in Settings > Account & providers.",
+        FailureCode.InvalidKey => "Your history sync key was not recognized. Copy it from your WavType account.",
         FailureCode.DeviceLimitExceeded => "WavType is already active on 3 devices. Remove a device on your account page, then try again.",
-        FailureCode.UsageLimit => "Dictation limit reached. Check usage in your WavType account.",
+        FailureCode.UsageLimit => "Check the usage limit for your transcription provider.",
         FailureCode.ProviderAuth => "Your transcription provider rejected the API key. Check it in Settings > Account.",
         FailureCode.RateLimit => "The transcription service is rate limiting requests. Wait a moment and retry.",
         FailureCode.Offline => "Could not reach the transcription service. Check your internet connection and retry.",
@@ -217,7 +217,7 @@ public enum FeedbackSound
 
 public sealed record AudioDeviceInfo(string Id, string Name, bool IsDefault);
 
-public sealed record LicenseCheckResult(bool IsValid, string Tier, FailureCode? Error = null);
+public sealed record LicenseCheckResult(bool IsValid, FailureCode? Error = null);
 
 public sealed record HotkeySpec(uint Modifiers, uint VirtualKey, string Raw);
 
@@ -231,9 +231,6 @@ public sealed class DaemonStatus
 
     [JsonPropertyName("licenseProblem")]
     public FailureInfo? LicenseProblem { get; set; }
-
-    [JsonPropertyName("isPro")]
-    public bool IsPro { get; set; }
 
     [JsonPropertyName("daemonPid")]
     public int DaemonPid { get; set; } = Environment.ProcessId;
@@ -287,9 +284,6 @@ public sealed class AppSettings
 
     [JsonPropertyName("customModel")]
     public string CustomModel { get; set; } = string.Empty;
-
-    [JsonPropertyName("isPro")]
-    public bool IsPro { get; set; }
 
     [JsonPropertyName("openAtLogin")]
     public bool OpenAtLogin { get; set; } = true;
@@ -373,6 +367,14 @@ public sealed class AppSettings
 
     [JsonIgnore]
     public bool IsByok => UsesPersonalProvider && !string.IsNullOrWhiteSpace(CustomApiKey);
+
+    [JsonIgnore]
+    public bool HasWritingProvider => !string.IsNullOrWhiteSpace(LlmProvider) &&
+        !string.Equals(LlmProvider.Trim(), "none", StringComparison.OrdinalIgnoreCase) &&
+        (!string.IsNullOrWhiteSpace(LlmApiKey) ||
+         (string.Equals(LlmProvider, "custom", StringComparison.OrdinalIgnoreCase)
+            ? !string.IsNullOrWhiteSpace(LlmEndpoint)
+            : IsByok && string.Equals(LlmProvider, ApiProvider, StringComparison.OrdinalIgnoreCase)));
 
     [JsonIgnore]
     public bool IsDefaultDevice =>

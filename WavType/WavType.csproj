@@ -9,7 +9,7 @@
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>WavType</AssemblyName>
     <RootNamespace>WavType</RootNamespace>
-    <Version>1.1.9</Version>
+    <Version>1.2.0</Version>
     <Product>WavType</Product>
     <Company>WavType</Company>
     <Description>Open-source voice typing for Windows</Description>

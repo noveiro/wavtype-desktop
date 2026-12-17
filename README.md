@@ -6,7 +6,9 @@ Voice typing for Windows. Press Ctrl+Shift+V, speak, then press it again to past
 
 1. Open [wavtype.com](https://wavtype.com/) and click **Copy prompt**.
 2. Paste it into a coding agent on your Windows PC. The agent checks your setup, builds the pinned source and shows you where the app is.
-3. Open **Settings → Account & providers**. Use your own provider key or connect WavType Pro. Enter keys directly in the app.
+3. In **Settings → Account & providers**, select a transcription provider and enter its API key. WavType is free. Your provider may charge for usage.
+
+Dictation works without a WavType account. For optional history sync, add your desktop key from [Account](https://wavtype.com/account) and enable history. For AI refinement and spoken edits, configure a writing provider in Settings.
 
 Windows x64 builds require Git and the [.NET 9 SDK and Windows Desktop runtime](https://dotnet.microsoft.com/en-us/download/dotnet/9.0). Keep the WavType folder together.
 

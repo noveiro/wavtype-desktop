@@ -377,7 +377,6 @@ internal sealed class DaemonContext : ApplicationContext
         {
             if (string.IsNullOrWhiteSpace(_settings.ApiKey))
             {
-                _settings.IsPro = false;
                 SetLicenseProblem(null);
             }
             else
@@ -491,9 +490,7 @@ internal sealed class DaemonContext : ApplicationContext
 
     private FailureCode? GetPreflightProblem()
     {
-        if (_settings.UsesPersonalProvider) return _settings.IsByok ? null : FailureCode.NoKey;
-        if (string.IsNullOrWhiteSpace(_settings.ApiKey)) return FailureCode.NoKey;
-        return _licenseProblem;
+        return _settings.IsByok ? null : FailureCode.NoKey;
     }
 
     private void ToggleRecording()
@@ -528,16 +525,7 @@ internal sealed class DaemonContext : ApplicationContext
         {
             _lastWavBuffer = null;
             _lastEditBuffers.Clear();
-            if (preflightCode == FailureCode.NoKey)
-            {
-                ReportFailure(FailureCode.NoKey);
-                return;
-            }
-
-            // Cached license problem might be stale (e.g. device freed on account page); re-check once.
-            _state = AppState.Checking;
-            PublishStatus(AppState.Checking, "Checking license status...");
-            _ = RecheckPreflightAndStartAsync();
+            ReportFailure(preflightCode);
             return;
         }
 
@@ -571,7 +559,7 @@ internal sealed class DaemonContext : ApplicationContext
         _startCursorPoint = PlatformWin32.GetCursorPos();
         _pill.Show(PillVisualState.Listening);
         _tray.SetRecordingState(true);
-        StartEditKeyHook();
+        if (_settings.HasWritingProvider) StartEditKeyHook();
 
         if (_settings.RefineWithLLM)
         {
@@ -579,23 +567,6 @@ internal sealed class DaemonContext : ApplicationContext
         }
 
         PublishStatus(AppState.Recording, "Recording started...");
-    }
-
-    private async Task RecheckPreflightAndStartAsync()
-    {
-        await VerifyLicenseAsync();
-        if (_state != AppState.Checking) return;
-
-        _state = AppState.Idle;
-        var stillBad = GetPreflightProblem();
-        if (stillBad is { } code)
-        {
-            ReportFailure(code);
-        }
-        else
-        {
-            StartRecording();
-        }
     }
 
     private void StopRecording()
@@ -766,7 +737,6 @@ internal sealed class DaemonContext : ApplicationContext
                         PublishStatus(AppState.Processing, msg);
                     }
                 }),
-                onLicenseProblem: code => PostToUi(() => SetLicenseProblem(code)),
                 ct: cts.Token);
 
             if (cts.IsCancellationRequested || _state != AppState.Processing) return;
@@ -776,7 +746,7 @@ internal sealed class DaemonContext : ApplicationContext
                 throw new TranscriptionException(FailureCode.NoSpeech);
             }
 
-            if (settingsSnapshot.RefineWithLLM)
+            if (settingsSnapshot.RefineWithLLM && settingsSnapshot.HasWritingProvider)
             {
                 try
                 {
@@ -808,7 +778,7 @@ internal sealed class DaemonContext : ApplicationContext
 
             if (cts.IsCancellationRequested || _state != AppState.Processing) return;
 
-            if (editBuffers.Count > 0)
+            if (editBuffers.Count > 0 && settingsSnapshot.HasWritingProvider)
             {
                 try
                 {
@@ -937,33 +907,21 @@ internal sealed class DaemonContext : ApplicationContext
         var apiKey = _settings.ApiKey;
         if (string.IsNullOrWhiteSpace(apiKey))
         {
-            _settings.IsPro = false;
             SetLicenseProblem(null);
             return;
         }
 
-        var result = await _apiClient.CheckLicenseStatusAsync(apiKey, _settings.IsPro);
+        var result = await _apiClient.CheckLicenseStatusAsync(apiKey);
         if (_disposed || apiKey != _settings.ApiKey) return;
 
         if (result.Error is { } errCode)
         {
             SetLicenseProblem(errCode);
-            if (_settings.IsPro)
-            {
-                _settings.IsPro = false;
-                try { ConfigService.Save(_settings); } catch { }
-            }
-            PublishStatus(_state, $"License issue: {Failures.GetLabel(errCode)}");
+            PublishStatus(_state, $"History sync: {Failures.GetLabel(errCode)}");
             return;
         }
 
         SetLicenseProblem(null);
-        bool nowPro = result.IsValid && string.Equals(result.Tier, "pro", StringComparison.OrdinalIgnoreCase);
-        if (_settings.IsPro != nowPro)
-        {
-            _settings.IsPro = nowPro;
-            try { ConfigService.Save(_settings); } catch { }
-        }
         PublishStatus(_state, _state == AppState.Idle ? "Ready to dictate" : _state.ToString());
     }
 
@@ -1130,7 +1088,6 @@ internal sealed class DaemonContext : ApplicationContext
             State = state,
             Message = message,
             LicenseProblem = _licenseProblem is { } code ? Failures.FromCode(code) : null,
-            IsPro = _settings.IsPro
         };
         IpcBridge.WriteDaemonStatus(status);
     }

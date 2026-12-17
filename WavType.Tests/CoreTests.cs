@@ -55,7 +55,7 @@ public sealed class CoreTests
 
             var loaded = ConfigService.LoadFrom(path);
             Assert.Equal("wt_example_key_123456", loaded.ApiKey);
-            Assert.True(loaded.IsPro);
+            Assert.False(loaded.HasWritingProvider);
             Assert.False(loaded.OpenAtLogin);
             Assert.Equal("Up", loaded.Hotkey);
             Assert.Equal("Down", loaded.CancelHotkey);

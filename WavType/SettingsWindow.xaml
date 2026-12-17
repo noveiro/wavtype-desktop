@@ -1203,7 +1203,7 @@
 
                                     <!-- Writing provider -->
                                     <StackPanel Margin="0,0,0,18">
-                                        <TextBlock Text="Writing provider" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
+                                        <TextBlock Text="Writing provider for refinement and spoken edits" Style="{StaticResource FieldLabelStyle}" Margin="0,0,0,8" />
                                         <ComboBox x:Name="LlmProviderCombo"
                                                   Style="{StaticResource ModernComboBoxStyle}"
                                                   DisplayMemberPath="Label"
@@ -1394,73 +1394,6 @@
                                                Style="{StaticResource TipTextStyle}" />
                                 </StackPanel>
 
-                                <!-- WavType key -->
-                                <StackPanel x:Name="HostedGroup">
-                                    <Grid Margin="0,0,0,8">
-                                        <Grid.ColumnDefinitions>
-                                            <ColumnDefinition Width="*" />
-                                            <ColumnDefinition Width="Auto" />
-                                        </Grid.ColumnDefinitions>
-                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
-                                            <TextBlock Text="WavType account key" Style="{StaticResource FieldLabelStyle}" />
-                                            <Border x:Name="AccountStatusBadge"
-                                                    CornerRadius="4"
-                                                    Padding="6,2"
-                                                    Margin="9,0,0,0"
-                                                    Background="{DynamicResource AccentLightBrush}"
-                                                    VerticalAlignment="Center">
-                                                <TextBlock x:Name="AccountStatusText"
-                                                           Text="FREE"
-                                                           FontSize="11"
-                                                           FontWeight="Bold"
-                                                           Foreground="#94A3B8" />
-                                            </Border>
-                                        </StackPanel>
-                                        <TextBlock x:Name="KeySavedConfirmText"
-                                                   Grid.Column="1"
-                                                   Text="Saved"
-                                                   FontSize="10"
-                                                   FontWeight="Bold"
-                                                   Foreground="#22C55E"
-                                                   VerticalAlignment="Center"
-                                                   Visibility="Collapsed" />
-                                    </Grid>
-
-                                    <Grid>
-                                        <PasswordBox x:Name="ApiKeyBox"
-                                                     Style="{StaticResource ModernPasswordBoxStyle}"
-                                                     PasswordChanged="ApiKeyBox_PasswordChanged" />
-                                        <TextBlock x:Name="ApiKeyPlaceholder"
-                                                   Text="Paste your WavType key"
-                                                   FontSize="12.5"
-                                                   Foreground="{DynamicResource TextSecondaryBrush}"
-                                                   Opacity="0.82"
-                                                   Margin="12,0"
-                                                   VerticalAlignment="Center"
-                                                   IsHitTestVisible="False" />
-                                    </Grid>
-
-                                    <!-- Red alert banner if licenseProblem is active -->
-                                    <Border x:Name="LicenseProblemBanner"
-                                            Margin="0,10,0,0"
-                                            Padding="12,10"
-                                            CornerRadius="8"
-                                            Background="{DynamicResource DangerBgBrush}"
-                                            Visibility="Collapsed">
-                                        <TextBlock x:Name="LicenseProblemText"
-                                                   FontSize="12"
-                                                   Foreground="{DynamicResource DangerBrush}"
-                                                   TextWrapping="Wrap"
-                                                   LineHeight="17" />
-                                    </Border>
-
-                                    <TextBlock x:Name="HistoryNotice" Visibility="Collapsed" Text="Direct dictations also sync to this WavType account." Style="{StaticResource TipTextStyle}"/>
-                                    <WrapPanel Margin="0,14,0,0">
-                                        <Button Content="Open account" Style="{StaticResource SecondaryButtonStyle}" Click="OpenAccount_Click" Margin="0,0,8,6"/>
-                                        <Button x:Name="AccessButton" Content="Check access" Style="{StaticResource SecondaryButtonStyle}" Click="CheckAccess_Click" Margin="0,0,8,6"/>
-                                    </WrapPanel>
-                                </StackPanel>
-
                                 <!-- API key -->
                                 <StackPanel x:Name="CustomKeyGroup" Margin="0,0,0,18" Visibility="Collapsed">
                                     <Grid Margin="0,0,0,8">
@@ -1504,6 +1437,73 @@
                                              Style="{StaticResource ModernTextBoxStyle}"
                                              Tag="Enter model name"
                                              TextChanged="ProviderField_TextChanged" />
+                                </StackPanel>
+
+                                <!-- WavType key -->
+                                <StackPanel Margin="0,12,0,0">
+                                    <Grid Margin="0,0,0,8">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="*" />
+                                            <ColumnDefinition Width="Auto" />
+                                        </Grid.ColumnDefinitions>
+                                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                            <TextBlock Text="History sync (optional)" Style="{StaticResource FieldLabelStyle}" />
+                                            <Border x:Name="AccountStatusBadge"
+                                                    CornerRadius="4"
+                                                    Padding="6,2"
+                                                    Margin="9,0,0,0"
+                                                    Background="{DynamicResource AccentLightBrush}"
+                                                    VerticalAlignment="Center">
+                                                <TextBlock x:Name="AccountStatusText"
+                                                           Text="Check sync key"
+                                                           FontSize="11"
+                                                           FontWeight="Bold"
+                                                           Foreground="#94A3B8" />
+                                            </Border>
+                                        </StackPanel>
+                                        <TextBlock x:Name="KeySavedConfirmText"
+                                                   Grid.Column="1"
+                                                   Text="Saved"
+                                                   FontSize="10"
+                                                   FontWeight="Bold"
+                                                   Foreground="#22C55E"
+                                                   VerticalAlignment="Center"
+                                                   Visibility="Collapsed" />
+                                    </Grid>
+
+                                    <Grid>
+                                        <PasswordBox x:Name="ApiKeyBox"
+                                                     Style="{StaticResource ModernPasswordBoxStyle}"
+                                                     PasswordChanged="ApiKeyBox_PasswordChanged" />
+                                        <TextBlock x:Name="ApiKeyPlaceholder"
+                                                   Text="Paste your WavType desktop key"
+                                                   FontSize="12.5"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   Opacity="0.82"
+                                                   Margin="12,0"
+                                                   VerticalAlignment="Center"
+                                                   IsHitTestVisible="False" />
+                                    </Grid>
+
+                                    <!-- Red alert banner if licenseProblem is active -->
+                                    <Border x:Name="LicenseProblemBanner"
+                                            Margin="0,10,0,0"
+                                            Padding="12,10"
+                                            CornerRadius="8"
+                                            Background="{DynamicResource DangerBgBrush}"
+                                            Visibility="Collapsed">
+                                        <TextBlock x:Name="LicenseProblemText"
+                                                   FontSize="12"
+                                                   Foreground="{DynamicResource DangerBrush}"
+                                                   TextWrapping="Wrap"
+                                                   LineHeight="17" />
+                                    </Border>
+
+                                    <TextBlock x:Name="HistoryNotice" Visibility="Collapsed" Text="Sync sends transcript text to WavType when history is enabled on your account." Style="{StaticResource TipTextStyle}"/>
+                                    <WrapPanel Margin="0,14,0,0">
+                                        <Button Content="Open account" Style="{StaticResource SecondaryButtonStyle}" Click="OpenAccount_Click" Margin="0,0,8,6"/>
+                                        <Button x:Name="AccessButton" Content="Check sync key" Style="{StaticResource SecondaryButtonStyle}" Click="CheckAccess_Click" Margin="0,0,8,6"/>
+                                    </WrapPanel>
                                 </StackPanel>
                             </StackPanel>
                         </Border>

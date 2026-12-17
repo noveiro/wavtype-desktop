@@ -50,7 +50,7 @@ public partial class SettingsWindow : Window
 
     private static readonly ProviderOption[] TranscriptionProviders =
     {
-        new("none", "WavType"),
+        new("none", "Choose a provider"),
         new("openrouter", "OpenRouter"),
         new("elevenlabs", "ElevenLabs"),
         new("azure", "Microsoft MAI Transcribe 1.5"),
@@ -62,7 +62,7 @@ public partial class SettingsWindow : Window
 
     private static readonly ProviderOption[] WritingProviders =
     {
-        new("none", "WavType Pro"),
+        new("none", "Choose a provider"),
         new("openrouter", "OpenRouter"),
         new("openai", "OpenAI"),
         new("xai", "xAI (Grok)"),
@@ -93,7 +93,6 @@ public partial class SettingsWindow : Window
     private bool _isDarkTheme;
     private bool _hotkeysSuspended;
     private bool _hasPendingSave;
-    private bool _daemonIsPro;
     private FailureInfo? _activeLicenseProblem;
     private WpfTextBox? _capturingBox;
 
@@ -222,7 +221,7 @@ public partial class SettingsWindow : Window
         _searchablePanels.Add(new SearchablePanel(
             "account",
             PanelAccount,
-            "account providers license key transcription pro byok free wavtype openrouter elevenlabs microsoft mai transcribe azure openai whisper xai gemini custom direct api key endpoint url model"));
+            "account providers history sync transcription byok wavtype openrouter elevenlabs microsoft mai transcribe azure openai whisper xai gemini custom direct api key endpoint url model"));
         _searchablePanels.Add(new SearchablePanel(
             "about",
             PanelAbout,
@@ -411,7 +410,6 @@ public partial class SettingsWindow : Window
         {
             _settings = ConfigService.Load();
             _lastSavedApiKey = _settings.ApiKey.Trim();
-            _daemonIsPro = _settings.IsPro;
 
             // Restore saved window geometry cleanly without exceeding screen working area.
             var workArea = SystemParameters.WorkArea;
@@ -645,19 +643,12 @@ public partial class SettingsWindow : Window
     private void UpdateAccountStatusBadge()
     {
         bool hasKey = !string.IsNullOrWhiteSpace(_settings.ApiKey);
-        bool direct = _settings.UsesPersonalProvider;
-        HostedGroup.Visibility = !direct || hasKey ? Visibility.Visible : Visibility.Collapsed;
-        HistoryNotice.Visibility = direct && hasKey ? Visibility.Visible : Visibility.Collapsed;
-        bool isPro = hasKey && _daemonIsPro && _activeLicenseProblem is null;
-        AccountStatusBadge.Visibility = hasKey ? Visibility.Visible : Visibility.Collapsed;
-        AccountStatusText.Text = isPro ? "Pro" : _activeLicenseProblem is null ? "Free" : "Check key";
-        AccountStatusText.SetResourceReference(TextBlock.ForegroundProperty,
-            isPro ? "SuccessBrush" : "TextSecondaryBrush");
+        HistoryNotice.Visibility = hasKey ? Visibility.Visible : Visibility.Collapsed;
+        AccountStatusBadge.Visibility = hasKey && _activeLicenseProblem is not null
+            ? Visibility.Visible : Visibility.Collapsed;
+        AccountStatusText.Text = "Check sync key";
         AccessButton.IsEnabled = hasKey && !_checkingAccess;
-        ProviderByokTipText.Text = direct
-            ? "WavType Free · Your provider bills for usage."
-            : isPro ? "Pro · 50 hours per 30 days"
-            : "Pro · $10/month for 50 hours. Choose another provider to use your own key.";
+        ProviderByokTipText.Text = "Use your own API key. Your provider may charge for usage.";
 
         if (_activeLicenseProblem is { } problem)
         {
@@ -709,7 +700,6 @@ public partial class SettingsWindow : Window
         {
             if (_settings.ApiKey == _lastSavedApiKey)
             {
-                _settings.IsPro = _daemonIsPro = status.IsPro;
                 _activeLicenseProblem = status.LicenseProblem;
             }
             UpdateAccountStatusBadge();
@@ -722,7 +712,7 @@ public partial class SettingsWindow : Window
                     return;
                 case AppState.Checking:
                     StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "ProcessingBrush");
-                    StatusLabel.Text = "Checking license…";
+                    StatusLabel.Text = "Checking sync key…";
                     return;
                 case AppState.Processing:
                     StatusDot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "ProcessingBrush");
@@ -1567,7 +1557,7 @@ public partial class SettingsWindow : Window
         await Task.Delay(1600);
         _checkingAccess = false;
         RefreshDaemonStatus();
-        AccessButton.Content = "Check access";
+        AccessButton.Content = "Check sync key";
     }
 
     private void ApiKeyBox_PasswordChanged(object sender, RoutedEventArgs e)
@@ -1575,7 +1565,6 @@ public partial class SettingsWindow : Window
         UpdatePasswordPlaceholder(ApiKeyBox, ApiKeyPlaceholder);
         if (_isLoading) return;
         _settings.ApiKey = ApiKeyBox.Password.Trim();
-        _settings.IsPro = _daemonIsPro = false;
         _activeLicenseProblem = null;
         UpdateAccountStatusBadge();
         ScheduleSave();

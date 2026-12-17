@@ -13,7 +13,7 @@ using System.Threading.Tasks;
 namespace WavType;
 
 /// <summary>
-/// Async HTTP client for WavType hosted proxy (<c>/api/verify-license</c>, <c>/api/stt</c>, <c>/api/refine</c>, <c>/api/log-transcription</c>),
+/// HTTP client for optional account sync,
 /// direct BYOK STT providers (<c>xai</c>, <c>openai</c>, <c>gemini</c>, <c>openrouter</c>, <c>azure</c>, <c>elevenlabs</c>, <c>custom</c>),
 /// and LLM refinement / Shift-hold spoken editing commands (<c>none</c>, <c>xai</c>, <c>openai</c>, <c>openrouter</c>, <c>cerebras</c>, <c>custom</c>).
 /// </summary>
@@ -91,18 +91,16 @@ public sealed class ApiClient : IDisposable
     }
 
     /// <summary>
-    /// Verifies a WavType license key against <c>GET /api/verify-license</c> (5s timeout).
-    /// Matches Electron's <c>checkLicenseStatus</c> semantics in <c>main.js</c> lines 285–325.
+    /// Checks the optional history sync key and registers this device.
     /// </summary>
     public async Task<LicenseCheckResult> CheckLicenseStatusAsync(
         string? apiKey,
-        bool cachedIsPro,
         CancellationToken ct = default)
     {
         var trimmedKey = apiKey?.Trim() ?? string.Empty;
         if (trimmedKey.Length == 0)
         {
-            return new LicenseCheckResult(false, "free", null);
+            return new LicenseCheckResult(false);
         }
 
         var url = $"{GetWebsiteBaseUrl()}/api/verify-license";
@@ -121,8 +119,7 @@ public sealed class ApiClient : IDisposable
 
             if (res.IsSuccessStatusCode)
             {
-                var tier = TryExtractJsonString(body, "tier");
-                return new LicenseCheckResult(true, string.IsNullOrWhiteSpace(tier) ? "free" : tier, null);
+                return new LicenseCheckResult(true);
             }
 
             if (res.StatusCode == HttpStatusCode.Forbidden)
@@ -130,18 +127,17 @@ public sealed class ApiClient : IDisposable
                 var code = TryExtractJsonString(body, "code");
                 if (string.Equals(code, "DEVICE_LIMIT_EXCEEDED", StringComparison.Ordinal))
                 {
-                    return new LicenseCheckResult(false, "free", FailureCode.DeviceLimitExceeded);
+                    return new LicenseCheckResult(false, FailureCode.DeviceLimitExceeded);
                 }
-                return new LicenseCheckResult(false, "free", FailureCode.InvalidKey);
+                return new LicenseCheckResult(false, FailureCode.InvalidKey);
             }
 
             if (res.StatusCode == HttpStatusCode.Unauthorized || res.StatusCode == HttpStatusCode.NotFound)
             {
-                return new LicenseCheckResult(false, "free", FailureCode.InvalidKey);
+                return new LicenseCheckResult(false, FailureCode.InvalidKey);
             }
 
-            // Server 5xx or unexpected status: preserve cached Pro tier.
-            return new LicenseCheckResult(true, cachedIsPro ? "pro" : "free", null);
+            return new LicenseCheckResult(false, FailureCode.Offline);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
@@ -150,12 +146,12 @@ public sealed class ApiClient : IDisposable
         catch (Exception ex)
         {
             LogService.Log($"License check failed: {ex.Message}");
-            return new LicenseCheckResult(true, cachedIsPro ? "pro" : "free", null);
+            return new LicenseCheckResult(false, FailureCode.Offline);
         }
     }
 
     /// <summary>
-    /// Transcribes a 16 kHz mono 16-bit WAV buffer via the WavType proxy or direct BYOK provider.
+    /// Transcribes audio directly with the selected provider.
     /// Only the selected provider may receive audio and credentials.
     /// Propagates <see cref="OperationCanceledException"/> when <paramref name="ct"/> is cancelled by the user.
     /// </summary>
@@ -163,58 +159,28 @@ public sealed class ApiClient : IDisposable
         byte[] wavBytes,
         AppSettings settings,
         Action<string>? onStatus = null,
-        Action<FailureCode?>? onLicenseProblem = null,
         CancellationToken ct = default)
     {
         ArgumentNullException.ThrowIfNull(wavBytes);
         ArgumentNullException.ThrowIfNull(settings);
 
-        bool useDirectKey = settings.UsesPersonalProvider;
-        string token = useDirectKey ? settings.CustomApiKey.Trim() : settings.ApiKey.Trim();
-        string provider = useDirectKey ? settings.ApiProvider.Trim().ToLowerInvariant() : "xai";
-
-        if (token.Length == 0)
-        {
-            throw new TranscriptionException(FailureCode.NoKey);
-        }
-
-        onStatus?.Invoke(useDirectKey
-            ? $"Sending audio directly to {provider}..."
-            : "Transcribing…");
-
+        if (!settings.IsByok) throw new TranscriptionException(FailureCode.NoKey);
+        string provider = settings.ApiProvider.Trim().ToLowerInvariant();
+        onStatus?.Invoke($"Sending audio directly to {provider}...");
         int timeoutSeconds = settings.RequestTimeout > 0 ? settings.RequestTimeout : 15;
-        string websiteUrl = GetWebsiteBaseUrl();
-
-        using var primaryReq = useDirectKey
-            ? BuildProviderSttRequest(provider, token, settings, wavBytes)
-            : BuildProxySttRequest(websiteUrl, token, settings, wavBytes, _deviceFingerprintProvider(), _deviceNameProvider());
+        using var primaryReq = BuildProviderSttRequest(provider, settings.CustomApiKey.Trim(), settings, wavBytes);
 
         var (statusCode, isSuccess, body) = await SendWithTimeoutAsync(primaryReq, timeoutSeconds, ct).ConfigureAwait(false);
 
         if (!isSuccess)
         {
-            // Device limit always surfaces immediately.
-            if (statusCode == HttpStatusCode.Forbidden &&
-                string.Equals(TryExtractJsonString(body, "code"), "DEVICE_LIMIT_EXCEEDED", StringComparison.Ordinal))
-            {
-                onLicenseProblem?.Invoke(FailureCode.DeviceLimitExceeded);
-                throw new TranscriptionException(FailureCode.DeviceLimitExceeded);
-            }
-
-            var classified = ClassifyHttpFailure(statusCode, body, useDirectKey, provider);
-            if (!useDirectKey && classified.Code == FailureCode.InvalidKey)
-                onLicenseProblem?.Invoke(FailureCode.InvalidKey);
-            throw classified;
-        }
-        else if (!useDirectKey)
-        {
-            onLicenseProblem?.Invoke(null);
+            throw ClassifyHttpFailure(statusCode, body, provider);
         }
 
         string text;
         try
         {
-            text = ParseProviderResponse(useDirectKey ? provider : "xai", body);
+            text = ParseProviderResponse(provider, body);
         }
         catch (JsonException ex)
         {
@@ -230,7 +196,7 @@ public sealed class ApiClient : IDisposable
     }
 
     /// <summary>
-    /// Refines a raw transcript using the WavType LLM proxy or a direct LLM provider.
+    /// Refines a transcript using a configured writing provider.
     /// Returns the original <paramref name="text"/> on non-cancellation errors, or propagates <see cref="OperationCanceledException"/> on user cancel.
     /// </summary>
     public async Task<string> RefineTranscriptionAsync(
@@ -248,23 +214,14 @@ public sealed class ApiClient : IDisposable
             ? "none"
             : settings.LlmProvider.Trim().ToLowerInvariant();
 
-        using var req = BuildRefineRequest(GetWebsiteBaseUrl(), text, startAppName, endAppName, settings);
+        using var req = BuildRefineRequest(text, startAppName, endAppName, settings);
         if (req is null)
         {
-            if (provider == "none")
-            {
-                LogService.Log("Refinement skipped: missing WavType License Key for proxy.");
-            }
-            else
-            {
-                LogService.Log($"Refinement skipped: missing endpoint or unsupported LLM provider '{provider}'.");
-            }
+            LogService.Log("Refinement skipped. Configure a writing provider and key.");
             return text;
         }
 
-        onStatus?.Invoke(provider == "none"
-            ? "Refining…"
-            : $"Refining transcript directly via {provider}...");
+        onStatus?.Invoke($"Refining transcript directly via {provider}...");
 
         int timeoutSeconds = Math.Max(settings.RequestTimeout > 0 ? settings.RequestTimeout : 15, 30);
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -277,22 +234,16 @@ public sealed class ApiClient : IDisposable
 
             if (!res.IsSuccessStatusCode)
             {
-                LogService.Log(provider == "none"
-                    ? $"WavType LLM Proxy returned error status {(int)res.StatusCode}: {Truncate(body, 200)}"
-                    : $"Direct LLM {provider} call returned error status {(int)res.StatusCode}: {Truncate(body, 200)}");
+                LogService.Log($"Writing provider {provider} returned {(int)res.StatusCode}.");
                 return text;
             }
 
-            var refined = provider == "none"
-                ? TryExtractJsonString(body, "text")
-                : TryExtractChatCompletionContent(body);
+            var refined = TryExtractChatCompletionContent(body);
 
             if (!string.IsNullOrWhiteSpace(refined))
             {
                 var trimmed = refined.Trim();
-                LogService.Log(provider == "none"
-                    ? $"Refined text successfully via proxy: {Truncate(trimmed, 60)}..."
-                    : $"Refined text successfully via direct LLM {provider}: {Truncate(trimmed, 60)}...");
+                LogService.Log($"Refined text with {provider}.");
                 return trimmed;
             }
         }
@@ -302,9 +253,7 @@ public sealed class ApiClient : IDisposable
         }
         catch (Exception ex)
         {
-            LogService.Log(provider == "none"
-                ? $"WavType LLM Proxy call failed: {ex.Message}"
-                : $"Direct LLM {provider} call failed: {ex.Message}");
+            LogService.Log($"Writing provider {provider} failed: {ex.Message}");
         }
 
         return text;
@@ -322,7 +271,7 @@ public sealed class ApiClient : IDisposable
         ct.ThrowIfCancellationRequested();
         ArgumentNullException.ThrowIfNull(settings);
 
-        if (editWavBuffers is null || editWavBuffers.Count == 0)
+        if (!settings.HasWritingProvider || editWavBuffers is null || editWavBuffers.Count == 0)
         {
             return mainText;
         }
@@ -357,7 +306,7 @@ public sealed class ApiClient : IDisposable
             ? "none"
             : settings.LlmProvider.Trim().ToLowerInvariant();
 
-        using var req = BuildEditRequest(GetWebsiteBaseUrl(), mainText, instructions, settings);
+        using var req = BuildEditRequest(mainText, instructions, settings);
         if (req is null)
         {
             return mainText;
@@ -374,15 +323,11 @@ public sealed class ApiClient : IDisposable
 
             if (res.IsSuccessStatusCode)
             {
-                var edited = provider == "none"
-                    ? TryExtractJsonString(body, "text")
-                    : TryExtractChatCompletionContent(body);
+                var edited = TryExtractChatCompletionContent(body);
 
                 if (!string.IsNullOrWhiteSpace(edited))
                 {
-                    LogService.Log(provider == "none"
-                        ? "[EDITING] Edits applied successfully via proxy"
-                        : $"[EDITING] Edits applied successfully via {provider}");
+                    LogService.Log($"[EDITING] Edits applied via {provider}");
                     return edited.Trim();
                 }
             }
@@ -404,7 +349,7 @@ public sealed class ApiClient : IDisposable
     }
 
     /// <summary>
-    /// Logs a direct BYOK transcription to <c>POST /api/log-transcription</c> for the Activity Console when a WavType license key is configured.
+    /// Logs a direct BYOK transcription to <c>POST /api/log-transcription</c> for the Activity Console when a WavType sync key is configured.
     /// Never throws on network errors.
     /// </summary>
     public async Task LogDirectTranscriptionAsync(
@@ -457,38 +402,6 @@ public sealed class ApiClient : IDisposable
         {
             LogService.Log($"Failed to log direct transcription: {ex.Message}");
         }
-    }
-
-    /// <summary>
-    /// Builds the multipart HTTP request for the WavType hosted STT proxy (<c>POST /api/stt</c>).
-    /// </summary>
-    public static HttpRequestMessage BuildProxySttRequest(
-        string websiteUrl,
-        string token,
-        AppSettings settings,
-        byte[] wavBytes,
-        string deviceFingerprint,
-        string deviceName)
-    {
-        var baseUrl = websiteUrl.TrimEnd('/');
-        var req = new HttpRequestMessage(HttpMethod.Post, $"{baseUrl}/api/stt");
-        req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {token}");
-        req.Headers.TryAddWithoutValidation("x-device-fingerprint", deviceFingerprint);
-        req.Headers.TryAddWithoutValidation("x-device-name", deviceName);
-        req.Headers.TryAddWithoutValidation(
-            "x-audio-duration",
-            ComputeWavDurationSeconds(wavBytes).ToString(CultureInfo.InvariantCulture));
-
-        var form = CreateMultipartContent();
-        form.Add(new StringContent("true"), "format");
-        form.Add(new StringContent("en"), "language");
-        foreach (var term in settings.GetDictionaryTerms())
-        {
-            form.Add(new StringContent(term), "keyterm");
-        }
-        AddAudioFilePart(form, "file", wavBytes);
-        req.Content = form;
-        return req;
     }
 
     /// <summary>
@@ -733,7 +646,6 @@ public sealed class ApiClient : IDisposable
     public static TranscriptionException ClassifyHttpFailure(
         HttpStatusCode statusCode,
         string? responseBody,
-        bool useDirectKey,
         string provider)
     {
         int codeInt = (int)statusCode;
@@ -788,22 +700,8 @@ public sealed class ApiClient : IDisposable
 
         string detail = Truncate(errMsg, 200);
 
-        if (statusCode == HttpStatusCode.Unauthorized)
-        {
-            return new TranscriptionException(useDirectKey ? FailureCode.ProviderAuth : FailureCode.InvalidKey);
-        }
-
-        if (statusCode == HttpStatusCode.Forbidden)
-        {
-            if (!useDirectKey && detail.Contains("limit reached", StringComparison.OrdinalIgnoreCase))
-            {
-                return new TranscriptionException(FailureCode.UsageLimit);
-            }
-            if (useDirectKey)
-            {
-                return new TranscriptionException(FailureCode.ProviderAuth);
-            }
-        }
+        if (statusCode is HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden)
+            return new TranscriptionException(FailureCode.ProviderAuth);
 
         if (statusCode == (HttpStatusCode)429)
         {
@@ -812,21 +710,17 @@ public sealed class ApiClient : IDisposable
 
         if (codeInt >= 500)
         {
-            string label = !useDirectKey && string.Equals(provider, "xai", StringComparison.OrdinalIgnoreCase)
-                ? "WavType"
-                : provider;
-            return new TranscriptionException(FailureCode.ServerError, $"{label} {codeInt}");
+            return new TranscriptionException(FailureCode.ServerError, $"{provider} {codeInt}");
         }
 
         return new TranscriptionException(FailureCode.Unknown, string.IsNullOrWhiteSpace(detail) ? $"HTTP {codeInt}" : detail);
     }
 
     /// <summary>
-    /// Builds the HTTP request for LLM transcript refinement (proxy or direct).
+    /// Builds the HTTP request for LLM transcript refinement.
     /// Returns <c>null</c> when required credentials/endpoint are absent or the provider is unsupported.
     /// </summary>
     public static HttpRequestMessage? BuildRefineRequest(
-        string websiteUrl,
         string text,
         string startAppName,
         string endAppName,
@@ -840,27 +734,7 @@ public sealed class ApiClient : IDisposable
             ? "none"
             : settings.LlmProvider.Trim().ToLowerInvariant();
 
-        if (provider == "none")
-        {
-            var proxyKey = settings.ApiKey?.Trim() ?? string.Empty;
-            if (proxyKey.Length == 0)
-            {
-                return null;
-            }
-
-            var req = new HttpRequestMessage(HttpMethod.Post, $"{websiteUrl.TrimEnd('/')}/api/refine");
-            req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {proxyKey}");
-            var payload = JsonSerializer.Serialize(new
-            {
-                prompt,
-                text,
-                startAppName = startAppName ?? string.Empty,
-                endAppName = endAppName ?? string.Empty
-            });
-            req.Content = new StringContent(payload, Encoding.UTF8, "application/json");
-            return req;
-        }
-
+        if (provider == "none") return null;
         var apiKey = !string.IsNullOrWhiteSpace(settings.LlmApiKey)
             ? settings.LlmApiKey.Trim()
             : provider != "custom" && string.Equals(settings.ApiProvider, provider, StringComparison.OrdinalIgnoreCase)
@@ -879,10 +753,9 @@ public sealed class ApiClient : IDisposable
     }
 
     /// <summary>
-    /// Builds the HTTP request for applying Shift-hold spoken editing instructions via LLM (proxy or direct).
+    /// Builds the HTTP request for applying Shift-hold spoken editing instructions via LLM.
     /// </summary>
     public static HttpRequestMessage? BuildEditRequest(
-        string websiteUrl,
         string mainText,
         IReadOnlyList<string> editingInstructions,
         AppSettings settings)
@@ -900,28 +773,7 @@ public sealed class ApiClient : IDisposable
             ? "none"
             : settings.LlmProvider.Trim().ToLowerInvariant();
 
-        if (provider == "none")
-        {
-            var proxyKey = settings.ApiKey?.Trim() ?? string.Empty;
-            if (proxyKey.Length == 0)
-            {
-                return null;
-            }
-
-            var req = new HttpRequestMessage(HttpMethod.Post, $"{websiteUrl.TrimEnd('/')}/api/refine");
-            req.Headers.TryAddWithoutValidation("Authorization", $"Bearer {proxyKey}");
-            var payload = JsonSerializer.Serialize(new
-            {
-                prompt = editPrompt,
-                text = mainText,
-                startAppName = string.Empty,
-                endAppName = string.Empty,
-                isEdit = true
-            });
-            req.Content = new StringContent(payload, Encoding.UTF8, "application/json");
-            return req;
-        }
-
+        if (provider == "none") return null;
         var apiKey = !string.IsNullOrWhiteSpace(settings.LlmApiKey)
             ? settings.LlmApiKey.Trim()
             : provider != "custom" && string.Equals(settings.ApiProvider, provider, StringComparison.OrdinalIgnoreCase)
@@ -942,6 +794,7 @@ public sealed class ApiClient : IDisposable
         string? customEndpoint,
         object[] messages)
     {
+        if (string.IsNullOrWhiteSpace(apiKey) && provider != "custom") return null;
         var modelTrimmed = configuredModel?.Trim() ?? string.Empty;
 
         string endpoint;
@@ -1017,14 +870,8 @@ public sealed class ApiClient : IDisposable
 
     private async Task<string> TranscribeEditBufferAsync(byte[] wavBuffer, AppSettings settings, CancellationToken ct)
     {
-        bool useDirectKey = settings.UsesPersonalProvider;
-        string token = useDirectKey ? settings.CustomApiKey.Trim() : settings.ApiKey.Trim();
-        string provider = useDirectKey ? settings.ApiProvider.Trim().ToLowerInvariant() : "xai";
-
-        if (token.Length == 0)
-        {
-            return string.Empty;
-        }
+        if (!settings.IsByok) return string.Empty;
+        string provider = settings.ApiProvider.Trim().ToLowerInvariant();
 
         int timeoutSeconds = settings.RequestTimeout > 0 ? settings.RequestTimeout : 15;
         using var timeoutCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
@@ -1032,9 +879,7 @@ public sealed class ApiClient : IDisposable
 
         try
         {
-            using var req = useDirectKey
-                ? BuildProviderSttRequest(provider, token, settings, wavBuffer)
-                : BuildProxySttRequest(GetWebsiteBaseUrl(), token, settings, wavBuffer, _deviceFingerprintProvider(), _deviceNameProvider());
+            using var req = BuildProviderSttRequest(provider, settings.CustomApiKey.Trim(), settings, wavBuffer);
 
             using var res = await _http.SendAsync(req, timeoutCts.Token).ConfigureAwait(false);
             var body = await res.Content.ReadAsStringAsync(timeoutCts.Token).ConfigureAwait(false);
@@ -1045,7 +890,7 @@ public sealed class ApiClient : IDisposable
                 return string.Empty;
             }
 
-            return ParseProviderResponse(useDirectKey ? provider : "xai", body);
+            return ParseProviderResponse(provider, body);
         }
         catch (OperationCanceledException) when (ct.IsCancellationRequested)
         {
